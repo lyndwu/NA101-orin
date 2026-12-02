@@ -339,8 +339,17 @@ static int extract_pixel_format(
 		*format = V4L2_PIX_FMT_YVYU;
 	else if (strncmp(pixel_t, "yuv_uyvy16", size) == 0)
 		*format = V4L2_PIX_FMT_UYVY;
+	else if (strncmp(pixel_t, "yuv_uyvy8", size) == 0)
+		*format = V4L2_PIX_FMT_UYVY;
 	else if (strncmp(pixel_t, "yuv_vyuy16", size) == 0)
 		*format = V4L2_PIX_FMT_VYUY;
+	else if (strncmp(pixel_t, "grey_y8", size) == 0)
+		*format = V4L2_PIX_FMT_GREY;
+	else if (strncmp(pixel_t, "grey_y16", size) == 0)
+		*format = V4L2_PIX_FMT_Y16;
+	/* M1 / nu4k_cam_all: mode_type=rgb + pixel_phase=rgb565 + depth=16 */
+	else if (strncmp(pixel_t, "rgb_rgb56516", size) == 0)
+		*format = V4L2_PIX_FMT_RGB565;
 	else {
 		pr_err("%s: Need to extend format%s\n", __func__, pixel_t);
 		return -EINVAL;

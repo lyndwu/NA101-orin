@@ -2,7 +2,7 @@
 /*
  * DMA driver for NVIDIA Tegra GPC DMA controller.
  *
- * Copyright (c) 2014-2023, NVIDIA CORPORATION.  All rights reserved.
+ * Copyright (c) 2014-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  */
 
 #include <linux/bitfield.h>
@@ -851,6 +851,13 @@ static unsigned int get_burst_size(struct tegra_dma_channel *tdc,
 	 * len to calculate the optimum burst size
 	 */
 	burst_byte = burst_size ? burst_size * slave_bw : len;
+
+	/*
+	 * Find the largest burst size that evenly divides the transfer length.
+	 * The hardware requires the transfer length to be a multiple of the
+	 * burst size - partial bursts are not supported.
+	 */
+	burst_byte = min(burst_byte, 1U << __ffs(len));
 	burst_mmio_width = burst_byte / 4;
 
 	if (burst_mmio_width < TEGRA_GPCDMA_MMIOSEQ_BURST_MIN)
@@ -1046,13 +1053,13 @@ tegra_dma_prep_slave_sg(struct dma_chan *dc, struct scatterlist *sgl,
 		return NULL;
 	}
 
-	ret = tegra_dma_sid_reserve(tdc, direction);
-	if (ret)
-		return NULL;
-
 	ret = get_transfer_param(tdc, direction, &apb_ptr, &mmio_seq, &csr,
 				 &burst_size, &slave_bw);
 	if (ret < 0)
+		return NULL;
+
+	ret = tegra_dma_sid_reserve(tdc, direction);
+	if (ret)
 		return NULL;
 
 	/* Enable once or continuous mode */
@@ -1091,7 +1098,7 @@ tegra_dma_prep_slave_sg(struct dma_chan *dc, struct scatterlist *sgl,
 
 	dma_desc = kzalloc(struct_size(dma_desc, sg_req, sg_len), GFP_NOWAIT);
 	if (!dma_desc)
-		return NULL;
+		goto err_free_sid;
 
 	dma_desc->sg_count = sg_len;
 	sg_req = dma_desc->sg_req;
@@ -1107,8 +1114,7 @@ tegra_dma_prep_slave_sg(struct dma_chan *dc, struct scatterlist *sgl,
 		if ((len & 3) || (mem & 3) || len > max_dma_count) {
 			dev_err(tdc2dev(tdc),
 				"DMA length/memory address is not supported\n");
-			kfree(dma_desc);
-			return NULL;
+			goto err_free_desc;
 		}
 
 		mmio_seq |= get_burst_size(tdc, burst_size, slave_bw, len);
@@ -1132,6 +1138,12 @@ tegra_dma_prep_slave_sg(struct dma_chan *dc, struct scatterlist *sgl,
 
 	dma_desc->cyclic = false;
 	return vchan_tx_prep(&tdc->vc, &dma_desc->vd, flags);
+
+err_free_desc:
+	kfree(dma_desc);
+err_free_sid:
+	tegra_dma_sid_free(tdc);
+	return NULL;
 }
 
 static struct dma_async_tx_descriptor *
@@ -1159,10 +1171,6 @@ tegra_dma_prep_dma_cyclic(struct dma_chan *dc, dma_addr_t buf_addr, size_t buf_l
 		return NULL;
 	}
 
-	ret = tegra_dma_sid_reserve(tdc, direction);
-	if (ret)
-		return NULL;
-
 	/*
 	 * We only support cycle transfer when buf_len is multiple of
 	 * period_len.
@@ -1182,6 +1190,10 @@ tegra_dma_prep_dma_cyclic(struct dma_chan *dc, dma_addr_t buf_addr, size_t buf_l
 	ret = get_transfer_param(tdc, direction, &apb_ptr, &mmio_seq, &csr,
 				 &burst_size, &slave_bw);
 	if (ret < 0)
+		return NULL;
+
+	ret = tegra_dma_sid_reserve(tdc, direction);
+	if (ret)
 		return NULL;
 
 	/* Enable once or continuous mode */
@@ -1221,7 +1233,7 @@ tegra_dma_prep_dma_cyclic(struct dma_chan *dc, dma_addr_t buf_addr, size_t buf_l
 	dma_desc = kzalloc(struct_size(dma_desc, sg_req, period_count),
 			   GFP_NOWAIT);
 	if (!dma_desc)
-		return NULL;
+		goto err_free_sid;
 
 	dma_desc->bytes_req = buf_len;
 	dma_desc->sg_count = period_count;
@@ -1250,6 +1262,10 @@ tegra_dma_prep_dma_cyclic(struct dma_chan *dc, dma_addr_t buf_addr, size_t buf_l
 	dma_desc->cyclic = true;
 
 	return vchan_tx_prep(&tdc->vc, &dma_desc->vd, flags);
+
+err_free_sid:
+	tegra_dma_sid_free(tdc);
+	return NULL;
 }
 
 static int tegra_dma_alloc_chan_resources(struct dma_chan *dc)
@@ -1633,7 +1649,7 @@ static int __maybe_unused tegra_dma_pm_resume(struct device *dev)
 }
 
 static const struct dev_pm_ops tegra_dma_dev_pm_ops = {
-	SET_SYSTEM_SLEEP_PM_OPS(tegra_dma_pm_suspend, tegra_dma_pm_resume)
+	SET_LATE_SYSTEM_SLEEP_PM_OPS(tegra_dma_pm_suspend, tegra_dma_pm_resume)
 };
 
 static struct platform_driver tegra_dma_driver = {

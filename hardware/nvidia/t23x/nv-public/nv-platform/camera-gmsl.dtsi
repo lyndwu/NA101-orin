@@ -55,6 +55,31 @@
 #include "tegra234-camera-lhsf3m.dtsi"
 #endif
 
+#ifdef GMSL_CAMERA_TYPE_LH_SF_3M_LI23
+#include "tegra234-camera-lhsf3m-li23.dtsi"
+#endif
+
+#ifdef GMSL_CAMERA_TYPE_M1_ALL
+#include "tegra234-camera-m1-all.dtsi"
+#endif
+
+#ifdef GMSL_CAMERA_TYPE_LINKHOU_FLEX
+#include "tegra234-camera-linkhou-flex.dtsi"
+#endif
+
+#ifdef GMSL_CAMERA_TYPE_LINKHOU_GMSL2_OBC
+/* GMSL1=FLEX(gmsl_port) + GMSL2=Orbbec 335Lg Depth/Color ×4 links */
+#include "tegra234-camera-linkhou-gmsl2-obc.dtsi"
+#endif
+
+#ifdef GMSL_CAMERA_TYPE_LINKHOU_GMSL2_OBC_MIX
+#include "tegra234-camera-linkhou-gmsl2-obc-mix.dtsi"
+#endif
+
+#ifdef GMSL_CAMERA_TYPE_LH_SF_3M_AVS115D
+#include "tegra234-camera-lhsf3m-avs115d.dtsi"
+#endif
+
 #ifdef GMSL_CAMERA_TYPE_LH_DS_M0 // Replace by GMSL_CAMERA_TYPE_SHW3H
 // Sensor: LINKHOU LH_DS_M0 (MAX9295D, MAX96712)
 #include "tegra234-camera-lhdsm0.dtsi"

@@ -23,6 +23,7 @@
 
 
 
+
 #include <nv_ref.h>
 #include <nv.h>
 #include <nv_escape.h>
@@ -643,7 +644,7 @@ done:
     }
     else
     {
-        NV_PRINTF(LEVEL_ERROR, "failed to allocate OS event: 0x%08x\n", status);
+        NV_PRINTF(LEVEL_INFO, "failed to allocate OS event: 0x%08x\n", status);
         status = NV_ERR_INSUFFICIENT_RESOURCES;
         portMemFree(new_event);
     }
@@ -652,8 +653,9 @@ done:
 }
 
 static NV_STATUS free_os_event(
-    NvHandle    hParent,
-    NvU32       fd
+    nv_file_private_t  *nvfp,
+    NvHandle            hParent,
+    NvU32               fd
 )
 {
     nv_state_t *nv = nv_get_ctl_state();
@@ -664,7 +666,9 @@ static NV_STATUS free_os_event(
     tmp = event = nv->event_list;
     while (event)
     {
-        if ((event->fd == fd) && (event->hParent == hParent))
+        if ((event->fd == fd) && (event->hParent == hParent)
+            && (event->nvfp == nvfp)
+           )
         {
             if (event == nv->event_list)
                 nv->event_list = event->next;
@@ -945,7 +949,12 @@ static NV_STATUS RmAccessRegistry(
             break;
 
         case NVOS38_ACCESS_TYPE_WRITE_DWORD:
-            if (isDevice && osIsAdministrator())
+            if (!osIsAdministrator())
+            {
+                RmStatus = NV_ERR_INSUFFICIENT_PERMISSIONS;
+                break;
+            }
+            if (isDevice)
             {
                 while ((pGpu = gpumgrGetNextGpu(gpuMask, &gpuInstance)) != NULL)
                 {
@@ -977,7 +986,12 @@ static NV_STATUS RmAccessRegistry(
             break;
 
         case NVOS38_ACCESS_TYPE_WRITE_BINARY:
-            if (isDevice && osIsAdministrator())
+            if (!osIsAdministrator())
+            {
+                RmStatus = NV_ERR_INSUFFICIENT_PERMISSIONS;
+                break;
+            }
+            if (isDevice)
             {
                 while ((pGpu = gpumgrGetNextGpu(gpuMask, &gpuInstance)) != NULL)
                 {
@@ -1123,6 +1137,30 @@ done:
     return status;
 }
 
+static void RmSanitizeLogString(
+    char *pString,
+    NvU32 stringLength
+)
+{
+    NvU32 i;
+
+    if (pString == NULL)
+        return;
+
+    for (i = 0; i < stringLength; i++)
+    {
+        NvU8 ch = (NvU8)pString[i];
+
+        if (ch == '\0')
+            return;
+
+        if ((ch < 0x20) || (ch == 0x7f))
+        {
+            pString[i] = '?';
+        }
+    }
+}
+
 static NV_STATUS RmPerformVersionCheck(
     void *pData,
     NvU32 dataSize
@@ -1216,6 +1254,9 @@ static NV_STATUS RmPerformVersionCheck(
 
     procId = os_get_current_process();
     os_get_current_process_name(procName, sizeof(procName));
+
+    RmSanitizeLogString(pParams->versionString, NV_RM_API_VERSION_STRING_LENGTH);
+    RmSanitizeLogString(procName, sizeof(procName));
 
     nv_printf(NV_DBG_ERRORS,
               "NVRM: API mismatch: the client '%s' (pid %u)\n"
@@ -1375,6 +1416,10 @@ RmDmabufVerifyMemHandle(
     }
 
     pMemDesc = pSrcMemory->pMemDesc;
+    if (pMemDesc == NULL)
+    {
+        return NV_ERR_INVALID_STATE;
+    }
 
     //
     // We skip the partitionable heap check when the source memory is in
@@ -1553,7 +1598,7 @@ static NV_STATUS RmP2PDmaMapPages(
 
     if (pageSize == os_page_size)
     {
-        status = nv_dma_map_alloc(peer, pageCount, pDmaAddresses, NV_FALSE, ppPriv);
+        status = nv_dma_map_alloc(peer, pageCount, pDmaAddresses, NV_FALSE, NV_FALSE, ppPriv);
 
         goto put_pgmap;
     }
@@ -1588,7 +1633,7 @@ static NV_STATUS RmP2PDmaMapPages(
         }
     }
 
-    status = nv_dma_map_alloc(peer, osPageCount, pOsDmaAddresses, NV_FALSE, ppPriv);
+    status = nv_dma_map_alloc(peer, osPageCount, pOsDmaAddresses, NV_FALSE, NV_FALSE, ppPriv);
     if (status != NV_OK)
     {
         goto failed;
@@ -2920,7 +2965,9 @@ NV_STATUS NV_API_CALL rm_ioctl(
                 break;
             }
 
-            pApi->Status = free_os_event(pApi->hClient, pApi->fd);
+            pApi->Status = free_os_event(
+                nvfp,
+                pApi->hClient, pApi->fd);
             break;
         }
         case NV_ESC_RM_GET_EVENT_DATA:
@@ -5555,13 +5602,14 @@ NV_STATUS NV_API_CALL rm_dma_buf_dup_mem_handle(
 )
 {
     MEMORY_DESCRIPTOR *pMemDesc;
-    THREAD_STATE_NODE threadState;
-    NV_STATUS rmStatus;
+    THREAD_STATE_NODE *pThreadState;
+    NV_STATUS rmStatus = NV_ERR_NO_MEMORY;
     OBJGPU *pGpu;
     void *fp;
 
     NV_ENTER_RM_RUNTIME(sp,fp);
-    threadStateInit(&threadState, THREAD_STATE_FLAGS_NONE);
+    pThreadState = threadStateAlloc(THREAD_STATE_FLAGS_NONE);
+    NV_ASSERT_OR_GOTO(pThreadState != NULL, Done);
 
     pGpu = NV_GET_NV_PRIV_PGPU(nv);
 
@@ -5629,7 +5677,9 @@ NV_STATUS NV_API_CALL rm_dma_buf_dup_mem_handle(
         *pbCanMmap = pGpu->pGpuArch->bGpuArchIsZeroFb;
     }
 
-    threadStateFree(&threadState, THREAD_STATE_FLAGS_NONE);
+Done:
+    if (pThreadState != NULL)
+        threadStateFree(pThreadState, THREAD_STATE_FLAGS_NONE);
     NV_EXIT_RM_RUNTIME(sp,fp);
 
     return rmStatus;
@@ -5687,14 +5737,20 @@ NV_STATUS NV_API_CALL rm_dma_buf_map_mem_handle(
     MemoryArea            *pMemArea
 )
 {
-    THREAD_STATE_NODE threadState;
+    THREAD_STATE_NODE *pThreadState;
     NV_STATUS rmStatus = NV_ERR_INVALID_ARGUMENT;
     OBJGPU *pGpu;
     MEMORY_DESCRIPTOR *pMemDesc;
     void *fp;
 
     NV_ENTER_RM_RUNTIME(sp,fp);
-    threadStateInit(&threadState, THREAD_STATE_FLAGS_NONE);
+    pThreadState = threadStateAlloc(THREAD_STATE_FLAGS_NONE);
+    if (pThreadState == NULL)
+    {
+        NV_ASSERT(0);
+        rmStatus = NV_ERR_NO_MEMORY;
+        goto Done;
+    }
 
     NV_ASSERT_OR_GOTO(((pMemArea != NULL) &&
                        (pMemInfo != NULL)) &&
@@ -5813,7 +5869,8 @@ NV_STATUS NV_API_CALL rm_dma_buf_map_mem_handle(
     }
 
 Done:
-    threadStateFree(&threadState, THREAD_STATE_FLAGS_NONE);
+    if (pThreadState != NULL)
+        threadStateFree(pThreadState, THREAD_STATE_FLAGS_NONE);
     NV_EXIT_RM_RUNTIME(sp,fp);
 
     return rmStatus;

@@ -1,0 +1,24 @@
+# Copyright (c) 2024, NVIDIA Corporation. All rights reserved.
+#
+# Use of this source code is governed by a BSD-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/BSD-3-Clause.
+
+import("args.gni")
+
+# aarch64 Nvidia Tegra UTC implementation of putchar for debugging.
+source_set("utc") {
+  sources = [
+    "utc.c",
+  ]
+  deps = [
+    "//src/arch/aarch64:arch",
+  ]
+
+  assert(defined(tegra_utc_base_address),
+         "\"tegra_utc_base_address\" must be defined for ${target_name}.")
+
+  defines = [
+    "TEGRA_UTC_BASE=${tegra_utc_base_address}",
+  ]
+}

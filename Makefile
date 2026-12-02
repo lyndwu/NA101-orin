@@ -6,7 +6,7 @@ KERNEL_OUTPUT ?= $(KERNEL_HEADERS)
 
 MAKEFILE_DIR := $(abspath $(shell dirname $(lastword $(MAKEFILE_LIST))))
 NVIDIA_CONFTEST ?= $(MAKEFILE_DIR)/out/nvidia-conftest
-NVIDIA_DTS_BUILD_SCRIPTS ?= $(realpath $(MAKEFILE_DIR)/devicetree)
+NVIDIA_DTS_BUILD_SCRIPTS ?= $(realpath $(MAKEFILE_DIR)/build/nvidia-public/devicetree)
 
 ifdef OE_BUILD
   LD_BFD := $(LD)
@@ -197,7 +197,6 @@ nvidia-gpu-display-clean:
 
 nvidia-dtbs:
 	@if [ ! -d "$(NVIDIA_DTS_BUILD_SCRIPTS)" ] ; then \
-		echo "$(NVIDIA_CONFTEST)";\
 		echo "Directory $(NVIDIA_DTS_BUILD_SCRIPTS) is not found, exiting.."; \
 		false; \
 	fi

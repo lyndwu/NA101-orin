@@ -1316,7 +1316,7 @@ static NvS64 _scanContiguousSearchLoopReverse
 )
 {
     NvU64 realAlign = (frameAlignmentPadding + numFrames) & (frameAlignment - 1ll);
-    NvU64 frameBaseIdx = alignDownToMod(localEnd + 1llu, frameAlignment, realAlign);
+    NvU64 frameBaseIdx;
 
     NvU64 localizedFrameBase = pRegmap->localizedFrameBase;
     NvU64 localizedFrameCount = pRegmap->localizedFrameCount;
@@ -1328,6 +1328,13 @@ static NvS64 _scanContiguousSearchLoopReverse
     //
     NvU64 latestFree[PMA_BITS_PER_PAGE];
     NvU64 i;
+
+    if ((localEnd == NV_U64_MAX) || ((localEnd + 1ULL) < realAlign))
+    {
+        return -1;
+    }
+
+    frameBaseIdx = alignDownToMod(localEnd + 1ULL, frameAlignment, realAlign);
     for (i = 0; i < PMA_BITS_PER_PAGE; i++)
     {
             latestFree[i] = frameBaseIdx;
@@ -1451,6 +1458,10 @@ localized_free_found:
 free_found:
                 // Found a free page, set frameBaseIdx and go back to the beginning of the loop
                 frameBaseIdx -= portUtilCountLeadingZeros64(~curMap);
+                if (frameBaseIdx < realAlign)
+                {
+                    return -1;
+                }
                 frameBaseIdx = alignDownToMod(frameBaseIdx, frameAlignment, realAlign);
                 goto loop_begin;
             }
@@ -1723,7 +1734,7 @@ _scanDiscontiguousSearchLoopReverse
 )
 {
     NvU64 realAlign = (frameAlignmentPadding + framesPerPage) & (frameAlignment - 1ll);
-    NvU64 frameBaseIdx = alignDownToMod(localEnd+1llu, frameAlignment, realAlign);
+    NvU64 frameBaseIdx;
 
     NvU64 localizedFrameBase = pRegmap->localizedFrameBase;
     NvU64 localizedFrameCount = pRegmap->localizedFrameCount;
@@ -1739,6 +1750,14 @@ _scanDiscontiguousSearchLoopReverse
     NvU64 curEvictPage = numPages;
     NvBool bEvictablePage = NV_FALSE;
     NvU64 i;
+
+    if ((localEnd == NV_U64_MAX) || ((localEnd + 1ULL) < realAlign))
+    {
+        *pNumEvictablePages = 0;
+        return 0;
+    }
+
+    frameBaseIdx = alignDownToMod(localEnd + 1ULL, frameAlignment, realAlign);
 
     for (i = 0; i < PMA_BITS_PER_PAGE; i++)
     {
@@ -1840,6 +1859,11 @@ loop_begin:
 free_found:
                     // Found a free page, set frameBaseIdx and go back to the beginning of the loop
                     frameBaseIdx -= portUtilCountLeadingZeros64(~curMap);
+                    if (frameBaseIdx < realAlign)
+                    {
+                        *pNumEvictablePages = numPages - curEvictPage;
+                        return totalFound;
+                    }
                     frameBaseIdx = alignDownToMod(frameBaseIdx, frameAlignment, realAlign);
                     goto loop_begin;
                 }

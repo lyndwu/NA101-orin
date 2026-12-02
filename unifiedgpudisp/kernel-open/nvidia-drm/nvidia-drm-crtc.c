@@ -1624,16 +1624,16 @@ static int __nv_drm_cursor_atomic_check(struct drm_plane *plane,
     return 0;
 }
 
-#if defined(NV_DRM_PLANE_ATOMIC_CHECK_HAS_ATOMIC_STATE_ARG)
+#if defined(NV_DRM_PLANE_ATOMIC_CHECK_HAS_FULL_STATE_ARG)
 static int nv_drm_plane_atomic_check(struct drm_plane *plane,
-                                     struct drm_atomic_state *state)
+                                     nv_drm_atomic_state_base_t *state)
 #else
 static int nv_drm_plane_atomic_check(struct drm_plane *plane,
                                      struct drm_plane_state *plane_state)
 #endif
 {
     struct nv_drm_plane *nv_plane = to_nv_plane(plane);
-#if defined(NV_DRM_PLANE_ATOMIC_CHECK_HAS_ATOMIC_STATE_ARG)
+#if defined(NV_DRM_PLANE_ATOMIC_CHECK_HAS_FULL_STATE_ARG)
     struct drm_plane_state *plane_state =
         drm_atomic_get_new_plane_state(state, plane);
 #endif
@@ -1944,6 +1944,31 @@ static int nv_drm_plane_atomic_get_property(
     return -EINVAL;
 }
 
+#if defined(NV_DRM_PLANE_FUNCS_HAS_ATOMIC_CREATE_STATE)
+/**
+ * nv_drm_plane_atomic_create_state - plane state creation hook
+ * @plane: DRM plane
+ *
+ * Allocate an empty DRM plane state.
+ */
+static struct drm_plane_state *nv_drm_plane_atomic_create_state(struct drm_plane *plane)
+{
+    struct nv_drm_plane_state *nv_plane_state =
+        nv_drm_calloc(1, sizeof(*nv_plane_state));
+
+    if (!nv_plane_state) {
+        return ERR_PTR(-ENOMEM);
+    }
+
+#if defined(NV_DRM_ATOMIC_HELPER_PLANE_STATE_INIT)
+    __drm_atomic_helper_plane_state_init(&nv_plane_state->base, plane);
+#else
+    __drm_atomic_helper_plane_state_reset(&nv_plane_state->base, plane);
+#endif
+
+    return &nv_plane_state->base;
+}
+#else
 /**
  * nv_drm_plane_atomic_reset - plane state reset hook
  * @plane: DRM plane
@@ -1974,6 +1999,7 @@ static void nv_drm_plane_atomic_reset(struct drm_plane *plane)
         kfree(nv_plane_state);
     }
 }
+#endif
 
 
 static struct drm_plane_state *
@@ -2088,7 +2114,11 @@ static const struct drm_plane_funcs nv_plane_funcs = {
     .update_plane           = drm_atomic_helper_update_plane,
     .disable_plane          = drm_atomic_helper_disable_plane,
     .destroy                = nv_drm_plane_destroy,
+#if defined(NV_DRM_PLANE_FUNCS_HAS_ATOMIC_CREATE_STATE)
+    .atomic_create_state    = nv_drm_plane_atomic_create_state,
+#else
     .reset                  = nv_drm_plane_atomic_reset,
+#endif
     .atomic_get_property    = nv_drm_plane_atomic_get_property,
     .atomic_set_property    = nv_drm_plane_atomic_set_property,
     .atomic_duplicate_state = nv_drm_plane_atomic_duplicate_state,
@@ -2174,7 +2204,30 @@ static inline struct nv_drm_crtc_state *nv_drm_crtc_state_alloc(void)
     return nv_state;
 }
 
+#if defined(NV_DRM_CRTC_FUNCS_HAS_ATOMIC_CREATE_STATE)
+/**
+ * nv_drm_atomic_crtc_atomic_create_state - crtc state creation hook
+ * @crtc: DRM crtc
+ *
+ * Allocate an empty DRM crtc state.
+ */
+static struct drm_crtc_state *nv_drm_atomic_crtc_atomic_create_state(struct drm_crtc *crtc)
+{
+    struct nv_drm_crtc_state *nv_state = nv_drm_crtc_state_alloc();
 
+    if (!nv_state) {
+        return ERR_PTR(-ENOMEM);
+    }
+
+#if defined(NV_DRM_ATOMIC_HELPER_CRTC_STATE_INIT)
+    __drm_atomic_helper_crtc_state_init(&nv_state->base, crtc);
+#else
+    __drm_atomic_helper_crtc_state_reset(&nv_state->base, crtc);
+#endif
+
+    return &nv_state->base;
+}
+#else
 /**
  * nv_drm_atomic_crtc_reset - crtc state reset hook
  * @crtc: DRM crtc
@@ -2204,6 +2257,7 @@ static void nv_drm_atomic_crtc_reset(struct drm_crtc *crtc)
         kfree(nv_state);
     }
 }
+#endif
 
 /**
  * nv_drm_atomic_crtc_duplicate_state - crtc state duplicate hook
@@ -2298,7 +2352,11 @@ static void nv_drm_atomic_crtc_destroy_state(struct drm_crtc *crtc,
 static struct drm_crtc_funcs nv_crtc_funcs = {
     .set_config             = drm_atomic_helper_set_config,
     .page_flip              = drm_atomic_helper_page_flip,
+#if defined(NV_DRM_CRTC_FUNCS_HAS_ATOMIC_CREATE_STATE)
+    .atomic_create_state    = nv_drm_atomic_crtc_atomic_create_state,
+#else
     .reset                  = nv_drm_atomic_crtc_reset,
+#endif
     .destroy                = nv_drm_crtc_destroy,
     .atomic_get_property    = nv_drm_atomic_crtc_get_property,
     .atomic_set_property    = nv_drm_atomic_crtc_set_property,
@@ -2442,15 +2500,15 @@ static int color_mgmt_config_set_luts(struct nv_drm_crtc_state *nv_crtc_state,
  * the 'nv_drm_crtc_state::req_config', that is fine because 'nv_drm_crtc_state'
  * will be discarded if ->atomic_check() fails.
  */
-#if defined(NV_DRM_CRTC_ATOMIC_CHECK_HAS_ATOMIC_STATE_ARG)
+#if defined(NV_DRM_CRTC_ATOMIC_CHECK_HAS_FULL_STATE_ARG)
 static int nv_drm_crtc_atomic_check(struct drm_crtc *crtc,
-                                    struct drm_atomic_state *state)
+                                    nv_drm_atomic_state_base_t *state)
 #else
 static int nv_drm_crtc_atomic_check(struct drm_crtc *crtc,
                                     struct drm_crtc_state *crtc_state)
 #endif
 {
-#if defined(NV_DRM_CRTC_ATOMIC_CHECK_HAS_ATOMIC_STATE_ARG)
+#if defined(NV_DRM_CRTC_ATOMIC_CHECK_HAS_FULL_STATE_ARG)
     struct drm_crtc_state *crtc_state =
         drm_atomic_get_new_crtc_state(state, crtc);
 #endif

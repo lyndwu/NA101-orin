@@ -292,4 +292,5 @@ kchannelDestroyUserdMemDesc_GV100
 
     memdescDestroy(pKernelChannel->pUserdSubDeviceMemDesc[subdevInst]);
     pKernelChannel->pUserdSubDeviceMemDesc[subdevInst] = NULL;
+
 }

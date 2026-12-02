@@ -303,7 +303,11 @@ static int tegra_vi_graph_notify_complete(struct v4l2_async_notifier *notifier)
 		return ret;
 	}
 
-	ret = video_register_device(chan->video, VFL_TYPE_VIDEO, -1);
+	/* Link slot, not probe order. port@2 stays /dev/video2 even when
+	 * video0 is not registered yet.
+	 */
+	ret = video_register_device(chan->video, VFL_TYPE_VIDEO,
+				    chan->id >= 0 ? chan->id : -1);
 	if (ret < 0) {
 		dev_err(chan->vi->dev, "failed to register %s\n",
 			chan->video->name);

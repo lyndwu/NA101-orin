@@ -4289,6 +4289,7 @@ subdeviceCtrlCmdThermalSystemExecuteV2_IMPL(Subdevice *pSubdevice,
 
 #define GDMA_FUZZ_BUFFER_SIZE (1024 * 1024)
 #define GDMA_ADDR_ALIGN       4
+#define GDMA_BUFFER_ALIGN     16
 
 /*!
  * @brief  This command asks GSP-RM to perform GDMA transfer tests.

@@ -55,6 +55,7 @@ const struct of_device_id cam_gmsl_of_match[] = {
 	{.compatible = "nvidia,ar0234_gmsl",},
 	{ },
 };
+
 MODULE_DEVICE_TABLE(of, cam_gmsl_of_match);
 
 static const u32 ctrl_cid_list[] = {
@@ -951,7 +952,7 @@ void my_camer_setup(struct cam_gmsl *priv)
 			{ 0x2028, 0x0000 },
 			/*{ 0x202a, 0x3e80 },*/
 			{ 0x1186, 0x038a },
-			{ 0x1186, 0x0381 },
+			//{ 0x1186, 0x0381 },
 			{ 0x100c, 0x0003 },
 			{ 0x601a, 0x0140 },
 		};

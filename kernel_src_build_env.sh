@@ -29,6 +29,7 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 # This script contain the required environment for building kernel source.
+# shellcheck disable=SC2034
 KERNEL_SRC_DIR="kernel-noble"
 KERNEL_DEF_CONFIG="defconfig"
 OOT_SOURCE_LIST="nvethernetrm  nvgpu  nvidia-oot hwpm hardware nvdisplay build/nvidia-public/devicetree unifiedgpudisp"

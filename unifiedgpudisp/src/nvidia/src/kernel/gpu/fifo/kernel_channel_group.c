@@ -21,6 +21,7 @@
  * DEALINGS IN THE SOFTWARE.
  */
 
+
 #include "kernel/gpu/fifo/kernel_channel_group.h"
 #include "kernel/gpu/fifo/kernel_fifo.h"
 #include "platform/sli/sli.h"
@@ -220,7 +221,7 @@ kchangrpInit_IMPL
     // Subcontext mode is now enabled on all chips.
     pKernelChannelGroup->bLegacyMode = NV_FALSE;
 
-    // We cache the TSG VAS to support legacy mode
+    // We cache the TSG VAS to support legacy mode.
     pKernelChannelGroup->pVAS = pVAS;
     pKernelChannelGroup->gfid = gfid;
 
@@ -395,12 +396,12 @@ kchangrpDestroy_IMPL
         // bUsePerRunlistChram is set. If it is not set,
         // it will be ignored by the subsequent call to fifoChidMgrGet anyway
         //
-        NV_ASSERT_OK_OR_RETURN(
-            kfifoEngineInfoXlate_HAL(pGpu, pKernelFifo,
-                                     ENGINE_INFO_TYPE_RM_ENGINE_TYPE,
-                                     pKernelChannelGroup->engineType,
-                                     ENGINE_INFO_TYPE_RUNLIST,
-                                     &runlistId));
+        status = kfifoEngineInfoXlate_HAL(pGpu, pKernelFifo,
+                                         ENGINE_INFO_TYPE_RM_ENGINE_TYPE,
+                                         pKernelChannelGroup->engineType,
+                                         ENGINE_INFO_TYPE_RUNLIST,
+                                         &runlistId);
+        NV_ASSERT_OK_OR_RETURN(status);
     }
 
     pChidMgr = kfifoGetChidMgr(pGpu, pKernelFifo, runlistId);

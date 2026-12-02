@@ -148,7 +148,13 @@ static const struct camera_common_colorfmt camera_common_color_fmts[] = {
 		MEDIA_BUS_FMT_SBGGR16_1X16,
 		V4L2_COLORSPACE_RAW,
 		V4L2_PIX_FMT_SBGGR16
-	}
+	},
+	/* M1 / nu4k_cam_all RGB565 */
+	{
+		MEDIA_BUS_FMT_RGB565_1X16,
+		V4L2_COLORSPACE_SRGB,
+		V4L2_PIX_FMT_RGB565,
+	},
 };
 
 struct camera_common_csi_io_pad_ctx {
@@ -593,7 +599,7 @@ int camera_common_enum_fmt(struct v4l2_subdev *sd, unsigned int index,
 }
 EXPORT_SYMBOL_GPL(camera_common_enum_fmt);
 
-static void select_mode(struct camera_common_data *s_data,
+static void __maybe_unused select_mode(struct camera_common_data *s_data,
 			struct v4l2_mbus_framefmt *mf,
 			unsigned int mode_type)
 {
@@ -624,9 +630,7 @@ int camera_common_try_fmt(struct v4l2_subdev *sd, struct v4l2_mbus_framefmt *mf)
 {
 	struct camera_common_data *s_data = to_camera_common_data(sd->dev);
 	struct tegra_channel *chan = v4l2_get_subdev_hostdata(sd);
-	struct v4l2_control hdr_control;
 	const struct camera_common_frmfmt *frmfmt;
-	unsigned int mode_type = 0;
 	int err = 0;
 	int i;
 
@@ -638,18 +642,12 @@ int camera_common_try_fmt(struct v4l2_subdev *sd, struct v4l2_mbus_framefmt *mf)
 
 	frmfmt = s_data->frmfmt;
 
-	/* check hdr enable ctrl */
-	hdr_control.id = TEGRA_CAMERA_CID_HDR_EN;
-
-	/* mode_type can be filled in sensor driver */
-	if (!(v4l2_g_ctrl(s_data->ctrl_handler, &hdr_control))) {
-		if ((hdr_control.value < 0) || (hdr_control.value >= ARRAY_SIZE(switch_ctrl_qmenu))) {
-			dev_err(sd->dev, "Number of tried camera common format exceeds the limit\n");
-			return -EINVAL;
-		}
-		mode_type |= switch_ctrl_qmenu[hdr_control.value] ? HDR_ENABLE : 0;
-	}
-
+	/*
+	 * Do NOT call v4l2_g_ctrl()/v4l2_ctrl_find() from try_fmt/set_fmt.
+	 * On PREEMPT_RT those take ctrl_handler->lock while the subdev ioctl
+	 * path already holds the subdev lock → AB-BA deadlock (watchdog hang).
+	 * HDR frmfmt selection relies on use_sensor_mode_id / sensor_mode instead.
+	 */
 
 	s_data->mode = s_data->def_mode;
 	s_data->mode_prop_idx = 0;
@@ -700,9 +698,6 @@ int camera_common_try_fmt(struct v4l2_subdev *sd, struct v4l2_mbus_framefmt *mf)
 				__func__, mf->width, mf->height);
 			goto verify_code;
 		}
-		/* update mode based on special mode types */
-		if (mode_type)
-			select_mode(s_data, mf, mode_type);
 	}
 
 	if (!camera_common_verify_code(chan, mf->code))
@@ -752,6 +747,10 @@ int camera_common_g_fmt(struct v4l2_subdev *sd, struct v4l2_mbus_framefmt *mf)
 	if (!s_data)
 		return -EINVAL;
 	fmt = s_data->colorfmt;
+	if (!fmt) {
+		dev_err(sd->dev, "%s: colorfmt is NULL\n", __func__);
+		return -EINVAL;
+	}
 
 	mf->code	= fmt->code;
 	mf->colorspace	= fmt->colorspace;
@@ -1115,7 +1114,7 @@ int camera_common_initialize(struct camera_common_data *s_data,
 		const char *dev_name)
 {
 	int err = 0;
-	char debugfs_name[35];
+	char debugfs_name[64];
 
 	if (s_data->dev == NULL)
 		return -EINVAL;
@@ -1141,9 +1140,16 @@ int camera_common_initialize(struct camera_common_data *s_data,
 		return err;
 	}
 
-	err = sprintf(debugfs_name, "%s_%c", dev_name, s_data->csi_port + 'a');
-	if (err < 0)
-		return -EINVAL;
+	/* Unique per I2C client — shared CSI letter alone collides for 16 ports */
+	err = snprintf(debugfs_name, sizeof(debugfs_name), "%s_%c_%s",
+		       dev_name, s_data->csi_port + 'a',
+		       kobject_name(&s_data->dev->kobj));
+	if (err < 0 || err >= (int)sizeof(debugfs_name)) {
+		err = snprintf(debugfs_name, sizeof(debugfs_name), "%s_%c",
+			       dev_name, s_data->csi_port + 'a');
+		if (err < 0)
+			return -EINVAL;
+	}
 
 	dev_dbg(s_data->dev, "%s_probe: name %s\n", dev_name, debugfs_name);
 

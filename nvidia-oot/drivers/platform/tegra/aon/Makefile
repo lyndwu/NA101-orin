@@ -11,6 +11,8 @@ ccflags-y += -Werror
 
 obj-m += tegra234-aon.o
 obj-m += tegra-aon-ivc-echo.o
+obj-m += tegra-aon-ivc-gmsl-config.o
+obj-m += tegra-aon-ivc-gmsl-timestamp.o
 
 tegra234-aon-objs += \
     tegra-aon-hsp.o \

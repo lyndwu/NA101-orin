@@ -119,7 +119,8 @@
 					nvidia,phy-rst-duration-usec = <221000>; /* usec */
 					interrupt-parent = <&gpio>;
 					interrupts = <TEGRA234_MAIN_GPIO(Y, 3) IRQ_TYPE_LEVEL_LOW>;
-					aquantia,led-mode = <0 0xe0ef 1 0x2023 2 0xc0c3>;
+					/* LED0 link+act, LED1 act (yellow), LED2 link (green) */
+					aquantia,led-mode = <0 0xc0ef 1 0x000f 2 0xc0c3>;
 				};
 			};
 		};

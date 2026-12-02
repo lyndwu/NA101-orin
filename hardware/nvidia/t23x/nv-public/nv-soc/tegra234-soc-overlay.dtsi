@@ -32,6 +32,17 @@
 			mboxes = <&aon TEGRA_HSP_MBOX_TYPE_SM>;
 			status = "disabled";
 		};
+		aon_gmsl_ts {
+				compatible = "nvidia,tegra186-aon-ivc-gmsl-ts";
+				mboxes = <&aon TEGRA_HSP_MBOX_TYPE_SS>;
+				status = "disabled";
+		};
+
+		aon_gmsl_cfg {
+				compatible = "nvidia,tegra186-aon-ivc-gmsl-cfg";
+				mboxes = <&aon TEGRA_HSP_MBOX_TYPE_AS>;
+				status = "disabled";
+		};
 
 		actmon@d230000 {
 			compatible = "nvidia,tegra234-cactmon-mc-all";
@@ -1056,6 +1067,19 @@
 					reg-names = "rx", "tx";
 					nvidia,frame-count = <16>;
 					nvidia,frame-size = <64>;
+				};
+				ivc_aon_gmsl_ts@1000 {
+						reg = <0x01000>, <0x11000>;
+						reg-names = "rx", "tx";
+						nvidia,frame-count = <16>;
+						nvidia,frame-size = <64>;
+				};
+
+				ivc_aon_gmsl_cfg@2000 {
+						reg = <0x2000>, <0x12000>;
+						reg-names = "rx", "tx";
+						nvidia,frame-count = <16>;
+						nvidia,frame-size = <64>;
 				};
 			};
 		};

@@ -64,12 +64,15 @@ enable_rt()
 			--enable EMBEDDED\
 			--enable EXPERT\
 			--enable NAMESPACES\
+			--enable NO_HZ\
+			--enable NO_HZ_FULL\
 			--enable OSNOISE_TRACER\
+			--enable RCU_NOCB_CPU\
 			--enable TIMERLAT_TRACER\
 			--disable CPU_IDLE_TEGRA18X\
 			--disable CPU_FREQ_GOV_INTERACTIVE\
 			--disable CPU_FREQ_TIMES \
-			--disable FAIR_GROUP_SCHED || any_failure=1
+			--disable NO_HZ_IDLE || any_failure=1
 
 		"${SCRIPT_DIR}/kernel/${KERNEL_SRC_DIR}/scripts/config" --file "${SCRIPT_DIR}/kernel/${KERNEL_SRC_DIR}/arch/arm64/configs/.updated.tegra_prod_defconfig"\
 			--enable PREEMPT_RT  --disable DEBUG_PREEMPT\
@@ -77,12 +80,15 @@ enable_rt()
 			--enable EMBEDDED\
 			--enable EXPERT\
 			--enable NAMESPACES\
+			--enable NO_HZ\
+			--enable NO_HZ_FULL\
 			--enable OSNOISE_TRACER\
+			--enable RCU_NOCB_CPU\
 			--enable TIMERLAT_TRACER\
 			--disable CPU_IDLE_TEGRA18X\
 			--disable CPU_FREQ_GOV_INTERACTIVE\
 			--disable CPU_FREQ_TIMES \
-			--disable FAIR_GROUP_SCHED || any_failure=1
+			--disable NO_HZ_IDLE || any_failure=1
 
 		[[ -f "${SCRIPT_DIR}/kernel/${KERNEL_SRC_DIR}/arch/arm64/configs/defconfig" ]] && rm "${SCRIPT_DIR}/kernel/${KERNEL_SRC_DIR}/arch/arm64/configs/defconfig"
 		[[ -f "${SCRIPT_DIR}/kernel/${KERNEL_SRC_DIR}/arch/arm64/configs/tegra_defconfig" ]] && rm "${SCRIPT_DIR}/kernel/${KERNEL_SRC_DIR}/arch/arm64/configs/tegra_defconfig"

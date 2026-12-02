@@ -729,7 +729,7 @@ static long notify_set_filter(struct aa_listener *listener,
 
 	if (copy_from_user(&size, buf, sizeof(size)))
 		return -EFAULT;
-	if (size < sizeof(unotif))
+	if (size < sizeof(*unotif))
 		return -EINVAL;
 	/* size is capped at U16_MAX by data type */
 	unotif = kzalloc(size, GFP_KERNEL);
@@ -757,7 +757,7 @@ static long notify_set_filter(struct aa_listener *listener,
 			ret = -EINVAL;
 			goto out;
 		}
-		dfa = aa_dfa_unpack(pos, size - ((void *) unotif - pos),
+		dfa = aa_dfa_unpack(pos, size - unotif->filter,
 				    DFA_FLAG_VERIFY_STATES |
 				    TO_ACCEPT1_FLAG(YYTD_DATA32));
 		if (IS_ERR(dfa)) {
@@ -804,20 +804,21 @@ static long notify_user_response(struct aa_listener *listener,
 	if (size > sizeof(uresp)) {
 		/* TODO: put max size on message */
 		big_resp = (union apparmor_notif_resp *) aa_get_buffer(false);
-		if (big_resp)
+		if (!big_resp)
 			return -ENOMEM;
 		if (copy_from_user(big_resp, buf, size)) {
-			kfree(big_resp);
+			aa_put_buffer((char *) big_resp);
 			return -EFAULT;
 		}
+		error = aa_listener_unotif_response(listener, big_resp, size);
+		aa_put_buffer((char *) big_resp);
 	} else {
 		size = min_t(size_t, size, sizeof(uresp));
 		if (copy_from_user(&uresp, buf, size))
 			return -EFAULT;
-	}
 
-	error = aa_listener_unotif_response(listener, &uresp, size);
-	aa_put_buffer((char *) big_resp);
+		error = aa_listener_unotif_response(listener, &uresp, size);
+	}
 
 	return error;
 }
@@ -1924,6 +1925,15 @@ static const char *rawdata_get_link_base(struct dentry *dentry,
 
 	label = aa_get_label_rcu(&proxy->label);
 	profile = labels_profile(label);
+
+	/* rawdata can be null when aa_g_export_binary is unset during
+	 * runtime and a profile is replaced
+	 */
+	if (!profile->rawdata) {
+		aa_put_label(label);
+		return ERR_PTR(-ENOENT);
+	}
+
 	depth = profile_depth(profile);
 	target = gen_symlink_name(depth, profile->rawdata->name, name);
 	aa_put_label(label);

@@ -6,6 +6,7 @@
 #include <media/mc_common.h>
 #include <media/csi5_registers.h>
 #include "csi5_fops.h"
+#include <linux/atomic.h>
 #include <linux/nospec.h>
 #include <linux/nvhost.h>
 #include <linux/tegra-capture-ivc.h>

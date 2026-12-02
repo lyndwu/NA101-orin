@@ -1,0 +1,74 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# fTPM Provisioning Tool Configuration
+#
+# All values shown below are the defaults. This file is optional —
+# tools use these defaults when no --config is specified.
+# Uncomment and modify values as needed.
+
+# Output directory paths (relative to tool working directory)
+# paths:
+#   kdk_output_dir: "ftpm_kdk"
+#   odm_output_dir: "odm_out"
+#   oem_output_dir: "oem_out"
+#   ca_output_dir: "ca_out"
+#   ftpm_output_dir: "ftpm_out"
+#   conf_dir: "./conf"
+
+# EK CSR subject fields and key type defaults
+# ek_csr:
+#   subject_cn_suffix: "_ftpm-ek-cert"
+#   subject_org: "ftpm corp"
+#   subject_country: "US"
+#   rsa_key_type: "rsa2k"         # rsa, rsa2k, rsa3k, rsa4k
+#   ecc_key_type: "ecc256"        # ecc, ecc256, ecc384, ecc521
+
+# Silicon ID CSR subject field defaults
+# silicon_id_csr:
+#   subject_cn: "Silicon-ID-ECA"
+#   subject_org: "fTPM Corp"
+#   subject_country: "US"
+
+# Certificate validity periods (ISO 8601)
+# cert_validity:
+#   ek_not_before: "2023-06-01T00:00:00Z"
+#   ek_not_after: "2033-12-31T23:59:59Z"
+#   sid_not_before: "2023-06-01T00:00:00Z"
+#   sid_not_after: "2050-12-31T23:59:59Z"
+
+# TPM attributes for EK CSR Subject Alternative Name
+# tpm_attributes:
+#   manufacturer_id: "id:58595A20"
+#   model: "xCG fTPM"
+#   version: "id:20240125"
+
+# CA backend configuration
+# ca:
+#   backend: "simulator"          # simulator, hsm, or remote
+#   simulator:
+#     root_ca_algorithm: "ec"
+#     root_ca_curve: "P-256"
+#     ica_algorithm: "rsa"
+#     ica_key_bits: 2048
+#
+#   # HSM-based CA (future)
+#   # hsm:
+#   #   library_path: "/usr/lib/softhsm/libsofthsm2.so"
+#   #   token_label: "ftpm-ca"
+#   #   pin_env_var: "FTPM_HSM_PIN"
+#
+#   # Remote CA (future)
+#   # remote:
+#   #   endpoint: "https://ca.example.com/api/v1/sign"
+#   #   auth_token_env_var: "FTPM_CA_AUTH_TOKEN"
+#   #   timeout_seconds: 30
+
+# CSV format for KDK and pubkey DB files
+# csv_format:
+#   delimiter: " "
+#   quotechar: "|"
+
+# Logging configuration
+# logging:
+#   level: "ERROR"      # DEBUG, INFO, WARNING, ERROR, CRITICAL

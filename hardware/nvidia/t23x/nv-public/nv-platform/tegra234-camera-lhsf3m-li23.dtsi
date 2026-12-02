@@ -1,0 +1,949 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: Copyright (c) 2023-2024, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+
+#include <dt-bindings/clock/tegra234-clock.h>
+#include <dt-bindings/gpio/tegra234-gpio.h>
+
+#define PIXEL_PHASE_VAL "uyvy"
+
+/ {
+	vendor-gmsl-camera-info {
+		compatible = "vendor-gmsl-camera-info";
+		GMSL_CAMERA_TYPE = "LH_SF_3M_LI23";
+		dtsname = "tegra234-camera-lhsf3m-li23.dtsi";
+		version = "v1.0.0";
+		GMSLA = "LH_SF_3M_LI23";
+		GMSLB = "LH_SF_3M_LI23";
+		description = "LH_SF_3M_LI23 GMSL1 A~D + GMSL2 A~D";
+	};
+
+	bus@0 {
+		/* GMSL1 / CSI A+C */
+		i2c@3180000 {
+			dser: max96712@29 {
+				compatible = "nvidia,dser_gmsl";
+				reg = <0x29>;
+			};
+			li23_a@1b {
+				def-addr = <0x1a>;
+				clocks = <&bpmp TEGRA234_CLK_EXTPERIPH1>,
+					 <&bpmp TEGRA234_CLK_EXTPERIPH1>;
+				clock-names = "extperiph1", "pllp_grtba";
+				mclk = "extperiph1";
+				dser-ser-init = <1>;
+			};
+			li23_b@1c {
+				def-addr = <0x1a>;
+				clocks = <&bpmp TEGRA234_CLK_EXTPERIPH1>,
+					 <&bpmp TEGRA234_CLK_EXTPERIPH1>;
+				clock-names = "extperiph1", "pllp_grtba";
+				mclk = "extperiph1";
+			};
+			li23_c@1d {
+				def-addr = <0x1a>;
+				clocks = <&bpmp TEGRA234_CLK_EXTPERIPH1>,
+					 <&bpmp TEGRA234_CLK_EXTPERIPH1>;
+				clock-names = "extperiph1", "pllp_grtba";
+				mclk = "extperiph1";
+			};
+			li23_d@1e {
+				def-addr = <0x1a>;
+				clocks = <&bpmp TEGRA234_CLK_EXTPERIPH1>,
+					 <&bpmp TEGRA234_CLK_EXTPERIPH1>;
+				clock-names = "extperiph1", "pllp_grtba";
+				mclk = "extperiph1";
+			};
+		};
+
+		/* GMSL2 / CSI E+G */
+		i2c@c250000 {
+			max96712@29 {
+				compatible = "nvidia,dser_gmsl";
+				reg = <0x29>;
+			};
+			li23_a@1b {
+				def-addr = <0x1a>;
+				clocks = <&bpmp TEGRA234_CLK_EXTPERIPH1>,
+					 <&bpmp TEGRA234_CLK_EXTPERIPH1>;
+				clock-names = "extperiph1", "pllp_grtba";
+				mclk = "extperiph1";
+				dser-ser-init = <1>;
+			};
+			li23_b@1c {
+				def-addr = <0x1a>;
+				clocks = <&bpmp TEGRA234_CLK_EXTPERIPH1>,
+					 <&bpmp TEGRA234_CLK_EXTPERIPH1>;
+				clock-names = "extperiph1", "pllp_grtba";
+				mclk = "extperiph1";
+			};
+			li23_c@1d {
+				def-addr = <0x1a>;
+				clocks = <&bpmp TEGRA234_CLK_EXTPERIPH1>,
+					 <&bpmp TEGRA234_CLK_EXTPERIPH1>;
+				clock-names = "extperiph1", "pllp_grtba";
+				mclk = "extperiph1";
+			};
+			li23_d@1e {
+				def-addr = <0x1a>;
+				clocks = <&bpmp TEGRA234_CLK_EXTPERIPH1>,
+					 <&bpmp TEGRA234_CLK_EXTPERIPH1>;
+				clock-names = "extperiph1", "pllp_grtba";
+				mclk = "extperiph1";
+			};
+		};
+	};
+};
+
+/ {
+	tegra-capture-vi {
+		num-channels = <8>;
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			port@0 {
+				reg = <0>;
+				li23_vi_in0: endpoint {
+					vc-id = <0>;
+					port-index = <0>;
+					bus-width = <4>;
+					remote-endpoint = <&li23_csi_out0>;
+				};
+			};
+			port@1 {
+				reg = <1>;
+				li23_vi_in1: endpoint {
+					vc-id = <1>;
+					port-index = <0>;
+					bus-width = <4>;
+					remote-endpoint = <&li23_csi_out1>;
+				};
+			};
+			port@2 {
+				reg = <2>;
+				li23_vi_in2: endpoint {
+					vc-id = <0>;
+					port-index = <2>;
+					bus-width = <4>;
+					remote-endpoint = <&li23_csi_out2>;
+				};
+			};
+			port@3 {
+				reg = <3>;
+				li23_vi_in3: endpoint {
+					vc-id = <1>;
+					port-index = <2>;
+					bus-width = <4>;
+					remote-endpoint = <&li23_csi_out3>;
+				};
+			};
+			port@4 {
+				reg = <4>;
+				li23_vi_in4: endpoint {
+					vc-id = <0>;
+					port-index = <4>;
+					bus-width = <4>;
+					remote-endpoint = <&li23_csi_out4>;
+				};
+			};
+			port@5 {
+				reg = <5>;
+				li23_vi_in5: endpoint {
+					vc-id = <1>;
+					port-index = <4>;
+					bus-width = <4>;
+					remote-endpoint = <&li23_csi_out5>;
+				};
+			};
+			port@6 {
+				reg = <6>;
+				li23_vi_in6: endpoint {
+					vc-id = <0>;
+					port-index = <6>;
+					bus-width = <4>;
+					remote-endpoint = <&li23_csi_out6>;
+				};
+			};
+			port@7 {
+				reg = <7>;
+				li23_vi_in7: endpoint {
+					vc-id = <1>;
+					port-index = <6>;
+					bus-width = <4>;
+					remote-endpoint = <&li23_csi_out7>;
+				};
+			};
+		};
+	};
+
+	bus@0 {
+		host1x@13e00000 {
+			nvcsi@15a00000 {
+				num-channels = <8>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+				channel@0 {
+					reg = <0>;
+					ports {
+						#address-cells = <1>;
+						#size-cells = <0>;
+						port@0 {
+							reg = <0>;
+							li23_csi_in0: endpoint@0 {
+								port-index = <0>;
+								bus-width = <4>;
+								remote-endpoint = <&li23_out0>;
+							};
+						};
+						port@1 {
+							reg = <1>;
+							li23_csi_out0: endpoint@1 {
+								remote-endpoint = <&li23_vi_in0>;
+							};
+						};
+					};
+				};
+				channel@1 {
+					reg = <1>;
+					ports {
+						#address-cells = <1>;
+						#size-cells = <0>;
+						port@0 {
+							reg = <0>;
+							li23_csi_in1: endpoint@0 {
+								port-index = <0>;
+								bus-width = <4>;
+								remote-endpoint = <&li23_out1>;
+							};
+						};
+						port@1 {
+							reg = <1>;
+							li23_csi_out1: endpoint@1 {
+								remote-endpoint = <&li23_vi_in1>;
+							};
+						};
+					};
+				};
+				channel@2 {
+					reg = <2>;
+					ports {
+						#address-cells = <1>;
+						#size-cells = <0>;
+						port@0 {
+							reg = <0>;
+							li23_csi_in2: endpoint@0 {
+								port-index = <2>;
+								bus-width = <4>;
+								remote-endpoint = <&li23_out2>;
+							};
+						};
+						port@1 {
+							reg = <1>;
+							li23_csi_out2: endpoint@1 {
+								remote-endpoint = <&li23_vi_in2>;
+							};
+						};
+					};
+				};
+				channel@3 {
+					reg = <3>;
+					ports {
+						#address-cells = <1>;
+						#size-cells = <0>;
+						port@0 {
+							reg = <0>;
+							li23_csi_in3: endpoint@0 {
+								port-index = <2>;
+								bus-width = <4>;
+								remote-endpoint = <&li23_out3>;
+							};
+						};
+						port@1 {
+							reg = <1>;
+							li23_csi_out3: endpoint@1 {
+								remote-endpoint = <&li23_vi_in3>;
+							};
+						};
+					};
+				};
+				channel@4 {
+					reg = <4>;
+					ports {
+						#address-cells = <1>;
+						#size-cells = <0>;
+						port@0 {
+							reg = <0>;
+							li23_csi_in4: endpoint@0 {
+								port-index = <4>;
+								bus-width = <4>;
+								remote-endpoint = <&li23_out4>;
+							};
+						};
+						port@1 {
+							reg = <1>;
+							li23_csi_out4: endpoint@1 {
+								remote-endpoint = <&li23_vi_in4>;
+							};
+						};
+					};
+				};
+				channel@5 {
+					reg = <5>;
+					ports {
+						#address-cells = <1>;
+						#size-cells = <0>;
+						port@0 {
+							reg = <0>;
+							li23_csi_in5: endpoint@0 {
+								port-index = <4>;
+								bus-width = <4>;
+								remote-endpoint = <&li23_out5>;
+							};
+						};
+						port@1 {
+							reg = <1>;
+							li23_csi_out5: endpoint@1 {
+								remote-endpoint = <&li23_vi_in5>;
+							};
+						};
+					};
+				};
+				channel@6 {
+					reg = <6>;
+					ports {
+						#address-cells = <1>;
+						#size-cells = <0>;
+						port@0 {
+							reg = <0>;
+							li23_csi_in6: endpoint@0 {
+								port-index = <6>;
+								bus-width = <4>;
+								remote-endpoint = <&li23_out6>;
+							};
+						};
+						port@1 {
+							reg = <1>;
+							li23_csi_out6: endpoint@1 {
+								remote-endpoint = <&li23_vi_in6>;
+							};
+						};
+					};
+				};
+				channel@7 {
+					reg = <7>;
+					ports {
+						#address-cells = <1>;
+						#size-cells = <0>;
+						port@0 {
+							reg = <0>;
+							li23_csi_in7: endpoint@0 {
+								port-index = <6>;
+								bus-width = <4>;
+								remote-endpoint = <&li23_out7>;
+							};
+						};
+						port@1 {
+							reg = <1>;
+							li23_csi_out7: endpoint@1 {
+								remote-endpoint = <&li23_vi_in7>;
+							};
+						};
+					};
+				};
+			};
+		};
+
+		i2c@3180000 {
+			li23_a@1b {
+				compatible = "nvidia,gmsl_li23";
+				v4l2_frmfmt = "cam_gmsl_60fps_1280x801_frmfmt";
+				reg = <0x1b>;
+				physical_w = "15.0";
+				physical_h = "12.5";
+				sensor_model = "li23";
+				post_crop_frame_drop = "0";
+				use_decibel_gain = "true";
+				mode0 {
+					mclk_khz = "24000";
+					num_lanes = "4";
+					tegra_sinterface = "serial_a";
+					vc_id = "0";
+					phy_mode = "DPHY";
+					discontinuous_clk = "no";
+					dpcm_enable = "false";
+					cil_settletime = "0";
+					dynamic_pixel_bit_depth = "16";
+					csi_pixel_bit_depth = "16";
+					mode_type = "yuv";
+					pixel_phase = PIXEL_PHASE_VAL;
+					active_w = "1280";
+					active_h = "801";
+					readout_orientation = "0";
+					line_length = "1500";
+					inherent_gain = "1";
+					pix_clk_hz = "74250000";
+					serdes_pix_clk_hz = "375000000";
+					gain_factor = "10";
+					min_gain_val = "0";
+					max_gain_val = "300";
+					step_gain_val = "3";
+					default_gain = "0";
+					min_hdr_ratio = "1";
+					max_hdr_ratio = "1";
+					framerate_factor = "1000000";
+					min_framerate = "60000000";
+					max_framerate = "60000000";
+					step_framerate = "1";
+					default_framerate = "60000000";
+					exposure_factor = "1000000";
+					min_exp_time = "59";
+					max_exp_time = "33333";
+					step_exp_time = "1";
+					default_exp_time = "33333";
+					embedded_metadata_height = "0";
+				};
+				ports {
+					#address-cells = <1>;
+					#size-cells = <0>;
+					port@0 {
+						reg = <0>;
+						li23_out0: endpoint {
+							vc-id = <0>;
+							port-index = <0>;
+							bus-width = <4>;
+							remote-endpoint = <&li23_csi_in0>;
+						};
+					};
+				};
+			};
+
+			li23_b@1c {
+				compatible = "nvidia,gmsl_li23";
+				v4l2_frmfmt = "cam_gmsl_60fps_1280x801_frmfmt";
+				reg = <0x1c>;
+				physical_w = "15.0";
+				physical_h = "12.5";
+				sensor_model = "li23";
+				post_crop_frame_drop = "0";
+				use_decibel_gain = "true";
+				mode0 {
+					mclk_khz = "24000";
+					num_lanes = "4";
+					tegra_sinterface = "serial_a";
+					vc_id = "1";
+					phy_mode = "DPHY";
+					discontinuous_clk = "no";
+					dpcm_enable = "false";
+					cil_settletime = "0";
+					dynamic_pixel_bit_depth = "16";
+					csi_pixel_bit_depth = "16";
+					mode_type = "yuv";
+					pixel_phase = PIXEL_PHASE_VAL;
+					active_w = "1280";
+					active_h = "801";
+					readout_orientation = "0";
+					line_length = "1500";
+					inherent_gain = "1";
+					pix_clk_hz = "74250000";
+					serdes_pix_clk_hz = "375000000";
+					gain_factor = "10";
+					min_gain_val = "0";
+					max_gain_val = "300";
+					step_gain_val = "3";
+					default_gain = "0";
+					min_hdr_ratio = "1";
+					max_hdr_ratio = "1";
+					framerate_factor = "1000000";
+					min_framerate = "60000000";
+					max_framerate = "60000000";
+					step_framerate = "1";
+					default_framerate = "60000000";
+					exposure_factor = "1000000";
+					min_exp_time = "59";
+					max_exp_time = "33333";
+					step_exp_time = "1";
+					default_exp_time = "33333";
+					embedded_metadata_height = "0";
+				};
+				ports {
+					#address-cells = <1>;
+					#size-cells = <0>;
+					port@0 {
+						reg = <0>;
+						li23_out1: endpoint {
+							vc-id = <1>;
+							port-index = <0>;
+							bus-width = <4>;
+							remote-endpoint = <&li23_csi_in1>;
+						};
+					};
+				};
+			};
+
+			li23_c@1d {
+				compatible = "nvidia,gmsl_li23";
+				v4l2_frmfmt = "cam_gmsl_60fps_1280x801_frmfmt";
+				reg = <0x1d>;
+				physical_w = "15.0";
+				physical_h = "12.5";
+				sensor_model = "li23";
+				post_crop_frame_drop = "0";
+				use_decibel_gain = "true";
+				mode0 {
+					mclk_khz = "24000";
+					num_lanes = "4";
+					tegra_sinterface = "serial_c";
+					vc_id = "0";
+					phy_mode = "DPHY";
+					discontinuous_clk = "no";
+					dpcm_enable = "false";
+					cil_settletime = "0";
+					dynamic_pixel_bit_depth = "16";
+					csi_pixel_bit_depth = "16";
+					mode_type = "yuv";
+					pixel_phase = PIXEL_PHASE_VAL;
+					active_w = "1280";
+					active_h = "801";
+					readout_orientation = "0";
+					line_length = "1500";
+					inherent_gain = "1";
+					pix_clk_hz = "74250000";
+					serdes_pix_clk_hz = "375000000";
+					gain_factor = "10";
+					min_gain_val = "0";
+					max_gain_val = "300";
+					step_gain_val = "3";
+					default_gain = "0";
+					min_hdr_ratio = "1";
+					max_hdr_ratio = "1";
+					framerate_factor = "1000000";
+					min_framerate = "60000000";
+					max_framerate = "60000000";
+					step_framerate = "1";
+					default_framerate = "60000000";
+					exposure_factor = "1000000";
+					min_exp_time = "59";
+					max_exp_time = "33333";
+					step_exp_time = "1";
+					default_exp_time = "33333";
+					embedded_metadata_height = "0";
+				};
+				ports {
+					#address-cells = <1>;
+					#size-cells = <0>;
+					port@0 {
+						reg = <0>;
+						li23_out2: endpoint {
+							vc-id = <0>;
+							port-index = <2>;
+							bus-width = <4>;
+							remote-endpoint = <&li23_csi_in2>;
+						};
+					};
+				};
+			};
+
+			li23_d@1e {
+				compatible = "nvidia,gmsl_li23";
+				v4l2_frmfmt = "cam_gmsl_60fps_1280x801_frmfmt";
+				reg = <0x1e>;
+				physical_w = "15.0";
+				physical_h = "12.5";
+				sensor_model = "li23";
+				post_crop_frame_drop = "0";
+				use_decibel_gain = "true";
+				mode0 {
+					mclk_khz = "24000";
+					num_lanes = "4";
+					tegra_sinterface = "serial_c";
+					vc_id = "1";
+					phy_mode = "DPHY";
+					discontinuous_clk = "no";
+					dpcm_enable = "false";
+					cil_settletime = "0";
+					dynamic_pixel_bit_depth = "16";
+					csi_pixel_bit_depth = "16";
+					mode_type = "yuv";
+					pixel_phase = PIXEL_PHASE_VAL;
+					active_w = "1280";
+					active_h = "801";
+					readout_orientation = "0";
+					line_length = "1500";
+					inherent_gain = "1";
+					pix_clk_hz = "74250000";
+					serdes_pix_clk_hz = "375000000";
+					gain_factor = "10";
+					min_gain_val = "0";
+					max_gain_val = "300";
+					step_gain_val = "3";
+					default_gain = "0";
+					min_hdr_ratio = "1";
+					max_hdr_ratio = "1";
+					framerate_factor = "1000000";
+					min_framerate = "60000000";
+					max_framerate = "60000000";
+					step_framerate = "1";
+					default_framerate = "60000000";
+					exposure_factor = "1000000";
+					min_exp_time = "59";
+					max_exp_time = "33333";
+					step_exp_time = "1";
+					default_exp_time = "33333";
+					embedded_metadata_height = "0";
+				};
+				ports {
+					#address-cells = <1>;
+					#size-cells = <0>;
+					port@0 {
+						reg = <0>;
+						li23_out3: endpoint {
+							vc-id = <1>;
+							port-index = <2>;
+							bus-width = <4>;
+							remote-endpoint = <&li23_csi_in3>;
+						};
+					};
+				};
+			};
+		};
+
+		i2c@c250000 {
+			li23_a@1b {
+				compatible = "nvidia,gmsl_li23";
+				v4l2_frmfmt = "cam_gmsl_60fps_1280x801_frmfmt";
+				reg = <0x1b>;
+				physical_w = "15.0";
+				physical_h = "12.5";
+				sensor_model = "li23";
+				post_crop_frame_drop = "0";
+				use_decibel_gain = "true";
+				mode0 {
+					mclk_khz = "24000";
+					num_lanes = "4";
+					tegra_sinterface = "serial_e";
+					vc_id = "0";
+					phy_mode = "DPHY";
+					discontinuous_clk = "no";
+					dpcm_enable = "false";
+					cil_settletime = "0";
+					dynamic_pixel_bit_depth = "16";
+					csi_pixel_bit_depth = "16";
+					mode_type = "yuv";
+					pixel_phase = PIXEL_PHASE_VAL;
+					active_w = "1280";
+					active_h = "801";
+					readout_orientation = "0";
+					line_length = "1500";
+					inherent_gain = "1";
+					pix_clk_hz = "74250000";
+					serdes_pix_clk_hz = "375000000";
+					gain_factor = "10";
+					min_gain_val = "0";
+					max_gain_val = "300";
+					step_gain_val = "3";
+					default_gain = "0";
+					min_hdr_ratio = "1";
+					max_hdr_ratio = "1";
+					framerate_factor = "1000000";
+					min_framerate = "60000000";
+					max_framerate = "60000000";
+					step_framerate = "1";
+					default_framerate = "60000000";
+					exposure_factor = "1000000";
+					min_exp_time = "59";
+					max_exp_time = "33333";
+					step_exp_time = "1";
+					default_exp_time = "33333";
+					embedded_metadata_height = "0";
+				};
+				ports {
+					#address-cells = <1>;
+					#size-cells = <0>;
+					port@0 {
+						reg = <0>;
+						li23_out4: endpoint {
+							vc-id = <0>;
+							port-index = <4>;
+							bus-width = <4>;
+							remote-endpoint = <&li23_csi_in4>;
+						};
+					};
+				};
+			};
+
+			li23_b@1c {
+				compatible = "nvidia,gmsl_li23";
+				v4l2_frmfmt = "cam_gmsl_60fps_1280x801_frmfmt";
+				reg = <0x1c>;
+				physical_w = "15.0";
+				physical_h = "12.5";
+				sensor_model = "li23";
+				post_crop_frame_drop = "0";
+				use_decibel_gain = "true";
+				mode0 {
+					mclk_khz = "24000";
+					num_lanes = "4";
+					tegra_sinterface = "serial_e";
+					vc_id = "1";
+					phy_mode = "DPHY";
+					discontinuous_clk = "no";
+					dpcm_enable = "false";
+					cil_settletime = "0";
+					dynamic_pixel_bit_depth = "16";
+					csi_pixel_bit_depth = "16";
+					mode_type = "yuv";
+					pixel_phase = PIXEL_PHASE_VAL;
+					active_w = "1280";
+					active_h = "801";
+					readout_orientation = "0";
+					line_length = "1500";
+					inherent_gain = "1";
+					pix_clk_hz = "74250000";
+					serdes_pix_clk_hz = "375000000";
+					gain_factor = "10";
+					min_gain_val = "0";
+					max_gain_val = "300";
+					step_gain_val = "3";
+					default_gain = "0";
+					min_hdr_ratio = "1";
+					max_hdr_ratio = "1";
+					framerate_factor = "1000000";
+					min_framerate = "60000000";
+					max_framerate = "60000000";
+					step_framerate = "1";
+					default_framerate = "60000000";
+					exposure_factor = "1000000";
+					min_exp_time = "59";
+					max_exp_time = "33333";
+					step_exp_time = "1";
+					default_exp_time = "33333";
+					embedded_metadata_height = "0";
+				};
+				ports {
+					#address-cells = <1>;
+					#size-cells = <0>;
+					port@0 {
+						reg = <0>;
+						li23_out5: endpoint {
+							vc-id = <1>;
+							port-index = <4>;
+							bus-width = <4>;
+							remote-endpoint = <&li23_csi_in5>;
+						};
+					};
+				};
+			};
+
+			li23_c@1d {
+				compatible = "nvidia,gmsl_li23";
+				v4l2_frmfmt = "cam_gmsl_60fps_1280x801_frmfmt";
+				reg = <0x1d>;
+				physical_w = "15.0";
+				physical_h = "12.5";
+				sensor_model = "li23";
+				post_crop_frame_drop = "0";
+				use_decibel_gain = "true";
+				mode0 {
+					mclk_khz = "24000";
+					num_lanes = "4";
+					tegra_sinterface = "serial_g";
+					vc_id = "0";
+					phy_mode = "DPHY";
+					discontinuous_clk = "no";
+					dpcm_enable = "false";
+					cil_settletime = "0";
+					dynamic_pixel_bit_depth = "16";
+					csi_pixel_bit_depth = "16";
+					mode_type = "yuv";
+					pixel_phase = PIXEL_PHASE_VAL;
+					active_w = "1280";
+					active_h = "801";
+					readout_orientation = "0";
+					line_length = "1500";
+					inherent_gain = "1";
+					pix_clk_hz = "74250000";
+					serdes_pix_clk_hz = "375000000";
+					gain_factor = "10";
+					min_gain_val = "0";
+					max_gain_val = "300";
+					step_gain_val = "3";
+					default_gain = "0";
+					min_hdr_ratio = "1";
+					max_hdr_ratio = "1";
+					framerate_factor = "1000000";
+					min_framerate = "60000000";
+					max_framerate = "60000000";
+					step_framerate = "1";
+					default_framerate = "60000000";
+					exposure_factor = "1000000";
+					min_exp_time = "59";
+					max_exp_time = "33333";
+					step_exp_time = "1";
+					default_exp_time = "33333";
+					embedded_metadata_height = "0";
+				};
+				ports {
+					#address-cells = <1>;
+					#size-cells = <0>;
+					port@0 {
+						reg = <0>;
+						li23_out6: endpoint {
+							vc-id = <0>;
+							port-index = <6>;
+							bus-width = <4>;
+							remote-endpoint = <&li23_csi_in6>;
+						};
+					};
+				};
+			};
+
+			li23_d@1e {
+				compatible = "nvidia,gmsl_li23";
+				v4l2_frmfmt = "cam_gmsl_60fps_1280x801_frmfmt";
+				reg = <0x1e>;
+				physical_w = "15.0";
+				physical_h = "12.5";
+				sensor_model = "li23";
+				post_crop_frame_drop = "0";
+				use_decibel_gain = "true";
+				mode0 {
+					mclk_khz = "24000";
+					num_lanes = "4";
+					tegra_sinterface = "serial_g";
+					vc_id = "1";
+					phy_mode = "DPHY";
+					discontinuous_clk = "no";
+					dpcm_enable = "false";
+					cil_settletime = "0";
+					dynamic_pixel_bit_depth = "16";
+					csi_pixel_bit_depth = "16";
+					mode_type = "yuv";
+					pixel_phase = PIXEL_PHASE_VAL;
+					active_w = "1280";
+					active_h = "801";
+					readout_orientation = "0";
+					line_length = "1500";
+					inherent_gain = "1";
+					pix_clk_hz = "74250000";
+					serdes_pix_clk_hz = "375000000";
+					gain_factor = "10";
+					min_gain_val = "0";
+					max_gain_val = "300";
+					step_gain_val = "3";
+					default_gain = "0";
+					min_hdr_ratio = "1";
+					max_hdr_ratio = "1";
+					framerate_factor = "1000000";
+					min_framerate = "60000000";
+					max_framerate = "60000000";
+					step_framerate = "1";
+					default_framerate = "60000000";
+					exposure_factor = "1000000";
+					min_exp_time = "59";
+					max_exp_time = "33333";
+					step_exp_time = "1";
+					default_exp_time = "33333";
+					embedded_metadata_height = "0";
+				};
+				ports {
+					#address-cells = <1>;
+					#size-cells = <0>;
+					port@0 {
+						reg = <0>;
+						li23_out7: endpoint {
+							vc-id = <1>;
+							port-index = <6>;
+							bus-width = <4>;
+							remote-endpoint = <&li23_csi_in7>;
+						};
+					};
+				};
+			};
+		};
+	};
+
+	tegra-camera-platform {
+		compatible = "nvidia, tegra-camera-platform";
+		num_csi_lanes = <16>;
+		max_lane_speed = <20000000>;
+		min_bits_per_pixel = <10>;
+		vi_peak_byte_per_pixel = <2>;
+		vi_bw_margin_pct = <25>;
+		isp_peak_byte_per_pixel = <5>;
+		isp_bw_margin_pct = <25>;
+
+		modules {
+			module0 {
+				badge = "li23_gmsl1_a";
+				position = "bottomleft";
+				orientation = "1";
+				drivernode0 {
+					pcl_id = "v4l2_sensor";
+					sysfs-device-tree = "/sys/firmware/devicetree/base/bus@0/i2c@3180000/li23_a@1b";
+				};
+			};
+			module1 {
+				badge = "li23_gmsl1_b";
+				position = "centerleft";
+				orientation = "1";
+				drivernode0 {
+					pcl_id = "v4l2_sensor";
+					sysfs-device-tree = "/sys/firmware/devicetree/base/bus@0/i2c@3180000/li23_b@1c";
+				};
+			};
+			module2 {
+				badge = "li23_gmsl1_c";
+				position = "centerright";
+				orientation = "1";
+				drivernode0 {
+					pcl_id = "v4l2_sensor";
+					sysfs-device-tree = "/sys/firmware/devicetree/base/bus@0/i2c@3180000/li23_c@1d";
+				};
+			};
+			module3 {
+				badge = "li23_gmsl1_d";
+				position = "topleft";
+				orientation = "1";
+				drivernode0 {
+					pcl_id = "v4l2_sensor";
+					sysfs-device-tree = "/sys/firmware/devicetree/base/bus@0/i2c@3180000/li23_d@1e";
+				};
+			};
+			module4 {
+				badge = "li23_gmsl2_a";
+				position = "bottomright";
+				orientation = "1";
+				drivernode0 {
+					pcl_id = "v4l2_sensor";
+					sysfs-device-tree = "/sys/firmware/devicetree/base/bus@0/i2c@c250000/li23_a@1b";
+				};
+			};
+			module5 {
+				badge = "li23_gmsl2_b";
+				position = "topright";
+				orientation = "1";
+				drivernode0 {
+					pcl_id = "v4l2_sensor";
+					sysfs-device-tree = "/sys/firmware/devicetree/base/bus@0/i2c@c250000/li23_b@1c";
+				};
+			};
+			module6 {
+				badge = "li23_gmsl2_c";
+				position = "bottomcenter";
+				orientation = "1";
+				drivernode0 {
+					pcl_id = "v4l2_sensor";
+					sysfs-device-tree = "/sys/firmware/devicetree/base/bus@0/i2c@c250000/li23_c@1d";
+				};
+			};
+			module7 {
+				badge = "li23_gmsl2_d";
+				position = "topcenter";
+				orientation = "1";
+				drivernode0 {
+					pcl_id = "v4l2_sensor";
+					sysfs-device-tree = "/sys/firmware/devicetree/base/bus@0/i2c@c250000/li23_d@1e";
+				};
+			};
+		};
+	};
+};

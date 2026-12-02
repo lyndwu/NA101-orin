@@ -1,9 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* SPDX-FileCopyrightText: Copyright (c) 2016-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved. */
+/* SPDX-FileCopyrightText: Copyright (c) 2016-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved. */
 
 #include <linux/clk/tegra.h>
 #include <linux/genalloc.h>
-#include <linux/iosys-map.h>
 #include <linux/mailbox_client.h>
 #include <linux/module.h>
 #include <linux/of.h>
@@ -23,6 +22,15 @@
 #define MSG_ACK		BIT(0)
 #define MSG_RING	BIT(1)
 #define TAG_SZ		32
+
+#if IS_ENABLED(CONFIG_DEBUG_FS)
+static bool tegra_bpmp_debugfs_enabled = true;
+module_param_named(debugfs, tegra_bpmp_debugfs_enabled, bool, 0444);
+MODULE_PARM_DESC(debugfs,
+		 "Create the BPMP debugfs mirror during probe (default: enabled)");
+#else
+#define tegra_bpmp_debugfs_enabled false
+#endif
 
 static inline const struct tegra_bpmp_ops *
 channel_to_ops(struct tegra_bpmp_channel *channel)
@@ -685,10 +693,11 @@ void tegra_bpmp_handle_rx(struct tegra_bpmp *bpmp)
 	count = bpmp->soc->channels.thread.count;
 	busy = bpmp->threaded.busy;
 
-	/* Check if supported incoming channel.
-	 * This won't be called for Guest Linux as channel->ib mapping won't be set.
+	/*
+	 * Handle BPMP-initiated MRQs on the CPU_RX channel.
+	 * Native rx_channel is initialized during probe. HV guest rx_channel is not.
 	 */
-	if (iosys_map_is_set(&channel->ib) && tegra_bpmp_is_request_ready(channel)) {
+	if (channel->bpmp && tegra_bpmp_is_request_ready(channel)) {
 		unsigned int mrq = tegra_bpmp_mb_read_field(&channel->ib, code);
 
 		tegra_bpmp_handle_mrq(bpmp, mrq, channel);
@@ -804,7 +813,8 @@ static int tegra_bpmp_probe(struct platform_device *pdev)
 			goto free_mrq;
 	}
 
-	if (tegra_sku_info.platform != TEGRA_PLATFORM_VDK) {
+	if (tegra_bpmp_debugfs_enabled &&
+	    tegra_sku_info.platform != TEGRA_PLATFORM_VDK) {
 		err = tegra_bpmp_init_debugfs(bpmp);
 		if (err < 0)
 			dev_err(&pdev->dev, "debugfs initialization failed: %d\n", err);

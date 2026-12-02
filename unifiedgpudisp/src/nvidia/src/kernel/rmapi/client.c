@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 1993-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 1993-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: MIT
  *
  * Permission is hereby granted, free of charge, to any person obtaining a
@@ -90,8 +90,6 @@ rmclientConstruct_IMPL
     pClient->pSecurityToken  = NULL;
     pClient->pOSInfo         = pSecInfo->clientOSInfo;
     pClient->imexChannel     = -1;
-    pClient->clientGfid      = GPU_GFID_PF;
-
     pClient->cachedPrivilege = pSecInfo->privLevel;
 
     // TODO: Revisit in M2, see GPUSWSEC-1176
@@ -706,9 +704,12 @@ _registerUserInfo
 
         if (listAppendValue(&g_userInfoList, (void*)&pUserInfo) == NULL)
         {
+            // Registration failed, so the caller retains ownership.
+            pUserInfo->pUidToken = NULL;
             serverFreeShare(&g_resServ, pShared);
             return NV_ERR_INSUFFICIENT_RESOURCES;
         }
+        *ppUidToken = NULL;
     }
     else
     {

@@ -215,7 +215,6 @@ struct tegra_spi_data {
 	u32					spi_cs_timing1;
 	u32					spi_cs_timing2;
 	u8					last_used_cs;
-	u8					def_chip_select;
 
 	struct completion			xfer_completion;
 	struct spi_transfer			*curr_xfer;
@@ -675,16 +674,30 @@ static int tegra_spi_init_dma_param(struct tegra_spi_data *tspi,
 	struct dma_chan *dma_chan;
 	u32 *dma_buf;
 	dma_addr_t dma_phys;
+	int err;
+
+	if (tspi->dev->of_node &&
+	    !of_property_present(tspi->dev->of_node, "dmas"))
+		return 0;
 
 	dma_chan = dma_request_chan(tspi->dev, dma_to_memory ? "rx" : "tx");
-	if (IS_ERR(dma_chan))
-		return dev_err_probe(tspi->dev, PTR_ERR(dma_chan),
-				     "Dma channel is not available\n");
+	if (IS_ERR(dma_chan)) {
+		err = PTR_ERR(dma_chan);
+		if (err == -ENODEV) {
+			dev_info(tspi->dev,
+				 "DMA %s channel unavailable, falling back to PIO\n",
+				 dma_to_memory ? "rx" : "tx");
+			return 0;
+		}
+		return dev_err_probe(tspi->dev, err,
+				     "DMA %s channel request failed\n",
+				     dma_to_memory ? "rx" : "tx");
+	}
 
 	dma_buf = dma_alloc_coherent(tspi->dev, tspi->dma_buf_size,
 				&dma_phys, GFP_KERNEL);
 	if (!dma_buf) {
-		dev_err(tspi->dev, " Not able to allocate the dma buffer\n");
+		dev_err(tspi->dev, "Not able to allocate the dma buffer\n");
 		dma_release_channel(dma_chan);
 		return -ENOMEM;
 	}
@@ -807,7 +820,7 @@ static int tegra_spi_set_hw_cs_timing(struct spi_device *spi)
 static u32 tegra_spi_setup_transfer_one(struct spi_device *spi,
 					struct spi_transfer *t,
 					bool is_first_of_msg,
-					bool is_single_xfer)
+					bool use_hw_cs)
 {
 	struct tegra_spi_data *tspi = spi_controller_get_devdata(spi->controller);
 	struct tegra_spi_client_data *cdata = spi->controller_data;
@@ -856,19 +869,38 @@ static u32 tegra_spi_setup_transfer_one(struct spi_device *spi,
 			command1 &= ~SPI_BIDIROE;
 
 		if (tspi->cs_control) {
-			if (tspi->cs_control != spi)
+			if (tspi->cs_control != spi) {
 				tegra_spi_writel(tspi, command1, SPI_COMMAND1);
-			tspi->cs_control = NULL;
-		} else
+				tspi->cs_control = NULL;
+			} else {
+				/*
+				 * The previous message asked the driver to
+				 * keep CS asserted (cs_change=1 on its last
+				 * transfer).  Preserve the SW CS bits from
+				 * the running command1_reg so the COMMAND1
+				 * write in start_transfer_one() does not
+				 * glitch CS, and skip the SW/HW CS mode
+				 * selection block below.
+				 */
+				command1 = (command1 &
+					    ~(SPI_CS_SW_HW | SPI_CS_SW_VAL)) |
+					   (tspi->command1_reg &
+					    (SPI_CS_SW_HW | SPI_CS_SW_VAL));
+				tspi->use_hw_based_cs = false;
+				tspi->cs_control = NULL;
+				goto skip_cs_setup;
+			}
+		} else {
 			if (SPI_MODE_VAL(command1) !=
 				SPI_MODE_VAL(tspi->def_command1_reg))
 				tegra_spi_writel(tspi, command1, SPI_COMMAND1);
+		}
 
 		/* GPIO based chip select control */
 		if (spi_get_csgpiod(spi, 0))
 			gpiod_set_value(spi_get_csgpiod(spi, 0), 1);
 
-		if (is_single_xfer && !(t->cs_change)) {
+		if (use_hw_cs) {
 			tspi->use_hw_based_cs = true;
 			command1 &= ~(SPI_CS_SW_HW | SPI_CS_SW_VAL);
 		} else {
@@ -879,6 +911,7 @@ static u32 tegra_spi_setup_transfer_one(struct spi_device *spi,
 			else
 				command1 &= ~SPI_CS_SW_VAL;
 		}
+skip_cs_setup:
 
 		if (!tspi->prod_list) {
 			if (tspi->last_used_cs != spi_get_chipselect(spi, 0)) {
@@ -944,7 +977,8 @@ static int tegra_spi_start_transfer_one(struct spi_device *spi,
 	ret = tegra_spi_flush_fifos(tspi);
 	if (ret < 0)
 		return ret;
-	if (total_fifo_words > SPI_FIFO_DEPTH)
+	if (total_fifo_words > SPI_FIFO_DEPTH &&
+	    tspi->tx_dma_chan && tspi->rx_dma_chan)
 		ret = tegra_spi_start_dma_based_transfer(tspi, t);
 	else
 		ret = tegra_spi_start_cpu_based_transfer(tspi, t);
@@ -1021,13 +1055,14 @@ static int tegra_spi_setup(struct spi_device *spi)
 	if (spi_get_csgpiod(spi, 0))
 		gpiod_set_value(spi_get_csgpiod(spi, 0), 0);
 
+	/* Update default register to include CS polarity and SPI mode */
 	val = tspi->def_command1_reg;
 	if (spi->mode & SPI_CS_HIGH)
 		val &= ~SPI_CS_POL_INACTIVE(spi_get_chipselect(spi, 0));
 	else
 		val |= SPI_CS_POL_INACTIVE(spi_get_chipselect(spi, 0));
-	if (tspi->def_chip_select == spi_get_chipselect(spi, 0))
-		val |= SPI_MODE_SEL(spi->mode & 0x3);
+	val &= ~SPI_CONTROL_MODE_MASK;
+	val |= SPI_MODE_SEL(spi->mode & 0x3);
 	tspi->def_command1_reg = val;
 	tegra_spi_writel(tspi, tspi->def_command1_reg, SPI_COMMAND1);
 	spin_unlock_irqrestore(&tspi->lock, flags);
@@ -1079,19 +1114,43 @@ static int tegra_spi_transfer_one_message(struct spi_controller *host,
 	struct spi_device *spi = msg->spi;
 	int ret;
 	bool skip = false;
-	int single_xfer;
+	bool use_hw_cs = false;
 
 	msg->status = 0;
 	msg->actual_length = 0;
 
-	single_xfer = list_is_singular(&msg->transfers);
+	/*
+	 * Decide HW vs SW chip-select mode for this message.
+	 *
+	 * If the previous message left CS asserted for this same device
+	 * (cs_control == spi, set when its last transfer had cs_change=1),
+	 * stay in SW CS mode.  Switching to HW CS would momentarily release
+	 * CS while the controller waits for the next packet to start, which
+	 * breaks protocols that hold CS across multiple spi_message
+	 * submissions under spi_bus_lock(), such as TPM TIS-SPI.
+	 *
+	 * Otherwise, use HW CS only for single-transfer messages with
+	 * cs_change=0 -- the controller can then assert and deassert CS
+	 * atomically around the packet.  Any multi-transfer message must use
+	 * SW CS: the controller treats each transfer as a separate packet
+	 * and would briefly deassert CS between them under HW CS mode, which
+	 * violates SPI slave protocols that require CS held across the whole
+	 * message (e.g. devices that read a command byte then return data on
+	 * a follow-up transfer).
+	 */
+	if (tspi->cs_control != spi && list_is_singular(&msg->transfers)) {
+		xfer = list_first_entry(&msg->transfers,
+					struct spi_transfer, transfer_list);
+		use_hw_cs = !xfer->cs_change;
+	}
+
 	list_for_each_entry(xfer, &msg->transfers, transfer_list) {
 		u32 cmd1;
 
 		reinit_completion(&tspi->xfer_completion);
 
 		cmd1 = tegra_spi_setup_transfer_one(spi, xfer, is_first_msg,
-						    single_xfer);
+						    use_hw_cs);
 
 		if (!xfer->len) {
 			ret = 0;
@@ -1137,20 +1196,34 @@ static int tegra_spi_transfer_one_message(struct spi_controller *host,
 
 complete_xfer:
 		if (ret < 0 || skip) {
-			tegra_spi_transfer_end(spi);
 			spi_transfer_delay_exec(xfer);
+			tegra_spi_transfer_end(spi);
 			goto exit;
 		} else if (list_is_last(&xfer->transfer_list,
 					&msg->transfers)) {
 			if (xfer->cs_change)
 				tspi->cs_control = spi;
 			else {
-				tegra_spi_transfer_end(spi);
 				spi_transfer_delay_exec(xfer);
+				tegra_spi_transfer_end(spi);
 			}
 		} else if (xfer->cs_change) {
-			tegra_spi_transfer_end(spi);
 			spi_transfer_delay_exec(xfer);
+			tegra_spi_transfer_end(spi);
+			if (xfer->cs_change_delay.value)
+				spi_delay_exec(&xfer->cs_change_delay, xfer);
+			else
+				udelay(10);
+			if (spi_get_csgpiod(spi, 0))
+				gpiod_set_value(spi_get_csgpiod(spi, 0), 1);
+			if (!tspi->use_hw_based_cs) {
+				if (spi->mode & SPI_CS_HIGH)
+					tspi->command1_reg |= SPI_CS_SW_VAL;
+				else
+					tspi->command1_reg &= ~SPI_CS_SW_VAL;
+				tegra_spi_writel(tspi, tspi->command1_reg,
+						SPI_COMMAND1);
+			}
 		}
 
 	}
@@ -1387,8 +1460,6 @@ static int tegra_spi_probe(struct platform_device *pdev)
 		goto exit_free_host;
 	}
 
-	tspi->def_chip_select = 0;
-
 	tspi->base = devm_platform_get_and_ioremap_resource(pdev, 0, &r);
 	if (IS_ERR(tspi->base)) {
 		ret = PTR_ERR(tspi->base);
@@ -1426,9 +1497,16 @@ static int tegra_spi_probe(struct platform_device *pdev)
 	ret = tegra_spi_init_dma_param(tspi, false);
 	if (ret < 0)
 		goto exit_rx_dma_free;
-	tspi->max_buf_size = tspi->dma_buf_size;
-	init_completion(&tspi->tx_dma_complete);
-	init_completion(&tspi->rx_dma_complete);
+
+	if (tspi->rx_dma_chan && tspi->tx_dma_chan) {
+		tspi->max_buf_size = tspi->dma_buf_size;
+		init_completion(&tspi->tx_dma_complete);
+		init_completion(&tspi->rx_dma_complete);
+	} else if (tspi->rx_dma_chan || tspi->tx_dma_chan) {
+		/* Partial DMA is unusable; release the orphan, stay in PIO. */
+		tegra_spi_deinit_dma_param(tspi, true);
+		tegra_spi_deinit_dma_param(tspi, false);
+	}
 
 	init_completion(&tspi->xfer_completion);
 
@@ -1451,8 +1529,6 @@ static int tegra_spi_probe(struct platform_device *pdev)
 	tspi->last_used_cs = host->num_chipselect + 1;
 	/* initialize CS with 0 in probe */
 	tegra_spi_set_prod(tspi, 0);
-	tspi->def_command1_reg  = tegra_spi_readl(tspi, SPI_COMMAND1);
-	tspi->def_command1_reg |= SPI_CS_SEL(tspi->def_chip_select);
 	tspi->def_command1_reg  = SPI_M_S;
 	tegra_spi_writel(tspi, tspi->def_command1_reg, SPI_COMMAND1);
 	tspi->spi_cs_timing1 = tegra_spi_readl(tspi, SPI_CS_TIMING1);

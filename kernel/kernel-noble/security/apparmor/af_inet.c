@@ -195,6 +195,7 @@ static int bind_map_addr(struct sock *sk, struct sockaddr *addr, int addrlen,
 		/* see __inet_bind(), we only want to allow
 		 * AF_UNSPEC if the address is INADDR_ANY
 		 */
+		addr4 = (struct sockaddr_in *)addr;
 		if (addr4->sin_addr.s_addr != htonl(INADDR_ANY))
 			return -EAFNOSUPPORT;
 		family = AF_INET;
@@ -595,7 +596,7 @@ static int profile_opt_perm(struct aa_profile *profile, u32 request,
 
 	state = RULE_MEDIATES_SK(rules, sk);
 	if (state) {
-		__be16 l = htons(l);
+		__be16 l = htons(level);
 		__be16 n = htons(optname);
 
 		state = match_to_cmd(rules->policy, state, request, sk,

@@ -204,16 +204,16 @@
 			status = "okay";
 		};
 		aon_echo {
-                       status = "okay";
-                };
+				status = "okay";
+		};
 
-                aon_gmsl_ts {
-                        status = "okay";
-                };
+		aon_gmsl_ts {
+				status = "okay";
+		};
 
-                aon_gmsl_cfg {
-                        status = "okay";
-                };
+		aon_gmsl_cfg {
+				status = "okay";
+		};
 		hardware-timestamp@c1e0000 {
 			status = "okay";
 			nvidia,num-slices = <3>;

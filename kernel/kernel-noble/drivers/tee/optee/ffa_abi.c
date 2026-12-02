@@ -568,7 +568,7 @@ err_nr_mempools:
 
 	return ret;
 #else
-	return -ENOTSUPP;
+	return -ENOTSUP;
 #endif
 }
 

@@ -1,0 +1,111 @@
+################################################################################
+# SPDX-FileCopyrightText: Copyright (c) 2024 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# Permission is hereby granted, free of charge, to any person obtaining a
+# copy of this software and associated documentation files (the "Software"),
+# to deal in the Software without restriction, including without limitation
+# the rights to use, copy, modify, merge, publish, distribute, sublicense,
+# and/or sell copies of the Software, and to permit persons to whom the
+# Software is furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in
+# all copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+# THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+# FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+# DEALINGS IN THE SOFTWARE.
+################################################################################
+
+SRC:=nvgstipctestapp.c
+
+PKGS := gstreamer-1.0 \
+	gstreamer-base-1.0 \
+	gstreamer-video-1.0 \
+	gstreamer-allocators-1.0 \
+	gstreamer-audio-1.0 \
+	gstreamer-app-1.0 \
+	glib-2.0 \
+	gobject-2.0 \
+	gthread-2.0 \
+	gmodule-2.0 \
+
+# Clear the flags from env
+CFLAGS :=
+LDFLAGS :=
+
+# Verbose flag
+ifeq ($(VERBOSE), 1)
+AT =
+else
+AT = @
+endif
+
+# ARM ABI of the target platform
+ifeq ($(TEGRA_ARMABI),)
+TEGRA_ARMABI ?= aarch64-linux-gnu
+endif
+
+# Location of the target rootfs
+ifeq ($(shell uname -m), aarch64)
+TARGET_ROOTFS :=
+else
+ifeq ($(TARGET_ROOTFS),)
+$(error Please specify the target rootfs path if you are cross-compiling)
+endif
+endif
+
+ifeq ($(shell uname -m), aarch64)
+CROSS_COMPILE :=
+else
+CROSS_COMPILE ?= aarch64-unknown-linux-gnu-
+endif
+AS             = $(AT) $(CROSS_COMPILE)as
+LD             = $(AT) $(CROSS_COMPILE)ld
+CC             = $(AT) $(CROSS_COMPILE)gcc
+AR             = $(AT) $(CROSS_COMPILE)ar
+NM             = $(AT) $(CROSS_COMPILE)nm
+STRIP          = $(AT) $(CROSS_COMPILE)strip
+OBJCOPY        = $(AT) $(CROSS_COMPILE)objcopy
+OBJDUMP        = $(AT) $(CROSS_COMPILE)objdump
+
+# Specify the logical root directory for headers and libraries.
+ifneq ($(TARGET_ROOTFS),)
+LDFLAGS += \
+	-Wl,-rpath-link=$(TARGET_ROOTFS)/usr/lib \
+	-Wl,-rpath-link=$(TARGET_ROOTFS)/lib/$(TEGRA_ARMABI) \
+	-Wl,-rpath-link=$(TARGET_ROOTFS)/usr/lib/$(TEGRA_ARMABI)/gstreamer-1.0
+endif
+
+# All common dependent libraries
+LDFLAGS += \
+	-lpthread \
+	-lm \
+	-ldl \
+	-L"$(TARGET_ROOTFS)/usr/lib" \
+	-L"$(TARGET_ROOTFS)/usr/lib/$(TEGRA_ARMABI)" \
+	-L"$(TARGET_ROOTFS)/usr/lib/$(TEGRA_ARMABI)/gstreamer-1.0"
+
+OBJS := $(SRC:.c=.o)
+
+CFLAGS +=`pkg-config --cflags $(PKGS)`
+LDFLAGS +=`pkg-config --libs $(PKGS)`
+
+APP:=nvgstipctestapp-1.0
+
+all: $(APP)
+
+%.o: %.c
+	@echo "Compiling: $<"
+	$(CC) -c $< $(CFLAGS) -o $@
+
+$(APP): $(OBJS)
+	@echo "Linking: $@"
+	$(CC) -o $@ $(OBJS) $(CFLAGS) $(LDFLAGS)
+
+clean:
+	$(AT)rm -rf $(APP) $(OBJS)

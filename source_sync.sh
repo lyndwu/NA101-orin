@@ -74,63 +74,62 @@ function InitVars {
 	REFERENCE_REPO="device/hardware/nvidia/tegra-public-dts.git"
 	# Tag prefix to select latest tag from a specific release series.
 	TAG_PREFIX="jetson_39"
-	# Detect and set git server
-	GIT_SERVER=$(GetGitServer "${REFERENCE_REPO}")
+	# Detect and set git server (GIT_SERVER env var overrides auto-detection)
+	GIT_SERVER="${GIT_SERVER:-$(GetGitServer "${REFERENCE_REPO}")}"
 	# info about sources.
 	# NOTE: nvethrnetrm.git should be listed after "linux-nv-oot.git" due to nesting of sync path
 	SOURCE_INFO="
-k:build/nvidia-public:${GIT_SERVER}/kernel/build/nvidia-public.git:
-k:dtc-src/1.4.5:${GIT_SERVER}/3rdparty/dtc-src/1.4.5.git:
-k:hardware/nvidia/t23x/nv-public:${GIT_SERVER}/device/hardware/nvidia/t23x-public-dts.git:
-k:hardware/nvidia/t264/nv-public:${GIT_SERVER}/device/hardware/nvidia/t264-public-dts.git:
-k:hardware/nvidia/tegra/nv-public:${GIT_SERVER}/device/hardware/nvidia/tegra-public-dts.git:
-k:hwpm:${GIT_SERVER}/linux-hwpm.git:
-k:kernel/kernel-noble:${GIT_SERVER}/3rdparty/canonical/linux-noble.git:
-k:nvdisplay:${GIT_SERVER}/tegra/kernel-src/nv-kernel-display-driver.git:
-k:nvethernetrm:${GIT_SERVER}/kernel/nvethernetrm.git:
-k:nvgpu:${GIT_SERVER}/tegra/kernel-src/linux-nvgpu.git:
-k:nvidia-oot:${GIT_SERVER}/linux-nv-oot.git:
-k:unifiedgpudisp:${GIT_SERVER}/tegra/kernel-src/nv-unified-gpu-display-driver.git:
-o:tegra/ada-src/adaruntime:${GIT_SERVER}/tegra/ada-src/adaruntime.git:
-o:tegra/argus-cam-libav/argus_cam_libavencoder:${GIT_SERVER}/tegra/argus-cam-libav/argus_cam_libavencoder.git:
-o:tegra/cuda-src/nvsample_cudaprocess:${GIT_SERVER}/tegra/cuda-src/nvsample_cudaprocess.git:
-o:tegra/gfx-src/nv-xconfig:${GIT_SERVER}/tegra/gfx-src/nv-xconfig.git:
-o:tegra/gst-src/gst-egl:${GIT_SERVER}/tegra/gst-src/gst-egl.git:
-o:tegra/gst-src/gst-jpeg:${GIT_SERVER}/tegra/gst-src/gst-jpeg.git:
-o:tegra/gst-src/gst-nvarguscamera:${GIT_SERVER}/tegra/gst-src/gst-nvarguscamera.git:
-o:tegra/gst-src/gst-nvcompositor:${GIT_SERVER}/tegra/gst-src/gst-nvcompositor.git:
-o:tegra/gst-src/gst-nvipcpipeline:${GIT_SERVER}/tegra/gst-src/gst-nvipcpipeline.git:
-o:tegra/gst-src/gst-nvsiplcamera:${GIT_SERVER}/tegra/gst-src/gst-nvsiplcamera.git:
-o:tegra/gst-src/gst-nvtee:${GIT_SERVER}/tegra/gst-src/gst-nvtee.git:
-o:tegra/gst-src/gst-nvunixfd:${GIT_SERVER}/tegra/gst-src/gst-nvunixfd.git:
-o:tegra/gst-src/gst-nvv4l2camera:${GIT_SERVER}/tegra/gst-src/gst-nvv4l2camera.git:
-o:tegra/gst-src/gst-nvvidconv:${GIT_SERVER}/tegra/gst-src/gst-nvvidconv.git:
-o:tegra/gst-src/gst-nvvideo4linux2:${GIT_SERVER}/tegra/gst-src/gst-nvvideo4linux2.git:
-o:tegra/gst-src/libgstnvcustomhelper:${GIT_SERVER}/tegra/gst-src/libgstnvcustomhelper.git:
-o:tegra/gst-src/libgstnvdrmvideosink:${GIT_SERVER}/tegra/gst-src/libgstnvdrmvideosink.git:
-o:tegra/gst-src/libgstnvvideosinks:${GIT_SERVER}/tegra/gst-src/libgstnvvideosinks.git:
-o:tegra/gst-src/nvgstapps:${GIT_SERVER}/tegra/gst-src/nvgstapps.git:
-o:tegra/gst-src/opencv_gst_samples:${GIT_SERVER}/tegra/gst-src/opencv_gst_samples.git:
-o:tegra/hafnium-src/hafnium:${GIT_SERVER}/tegra/hafnium-src/hafnium.git:
-o:tegra/nv-sci-src/nvsci_headers:${GIT_SERVER}/tegra/nv-sci-src/nvsci_headers.git:
-o:tegra/nv-sci-src/nvsci_samples:${GIT_SERVER}/tegra/nv-sci-src/nvsci_samples.git:
-o:tegra/openwfd-src/openwfd_headers:${GIT_SERVER}/tegra/openwfd-src/openwfd_headers.git:
-o:tegra/openwfd-src/openwfd_samples:${GIT_SERVER}/tegra/openwfd-src/openwfd_samples.git:
-o:tegra/optee-src/atf:${GIT_SERVER}/tegra/optee-src/atf.git:
-o:tegra/optee-src/atf_t264:${GIT_SERVER}/tegra/optee-src/atf_t264.git:
-o:tegra/optee-src/nv-optee:${GIT_SERVER}/tegra/optee-src/nv-optee.git:
-o:tegra/spe-src/spe-freertos-bsp:${GIT_SERVER}/tegra/spe-src/spe-freertos-bsp.git:
-o:tegra/v4l2-src/libv4l2_nvargus:${GIT_SERVER}/tegra/v4l2-src/libv4l2_nvargus.git:
-o:tegra/v4l2-src/v4l2_libs:${GIT_SERVER}/tegra/v4l2-src/v4l2_libs.git:
-o:tegra/webrtc-app-src/argus-camera-app:${GIT_SERVER}/tegra/webrtc-app-src/argus-camera-app.git:
+k|build/nvidia-public|${GIT_SERVER}/kernel/build/nvidia-public.git|
+k|dtc-src/1.4.5|${GIT_SERVER}/3rdparty/dtc-src/1.4.5.git|
+k|hardware/nvidia/t23x/nv-public|${GIT_SERVER}/device/hardware/nvidia/t23x-public-dts.git|
+k|hardware/nvidia/t264/nv-public|${GIT_SERVER}/device/hardware/nvidia/t264-public-dts.git|
+k|hardware/nvidia/tegra/nv-public|${GIT_SERVER}/device/hardware/nvidia/tegra-public-dts.git|
+k|hwpm|${GIT_SERVER}/linux-hwpm.git|
+k|kernel/kernel-noble|${GIT_SERVER}/3rdparty/canonical/linux-noble.git|
+k|nvdisplay|${GIT_SERVER}/tegra/kernel-src/nv-kernel-display-driver.git|
+k|nvethernetrm|${GIT_SERVER}/kernel/nvethernetrm.git|
+k|nvgpu|${GIT_SERVER}/tegra/kernel-src/linux-nvgpu.git|
+k|nvidia-oot|${GIT_SERVER}/linux-nv-oot.git|
+k|unifiedgpudisp|${GIT_SERVER}/tegra/kernel-src/nv-unified-gpu-display-driver.git|
+o|tegra/ada-src/adaruntime|${GIT_SERVER}/tegra/ada-src/adaruntime.git|
+o|tegra/argus-cam-libav/argus_cam_libavencoder|${GIT_SERVER}/tegra/argus-cam-libav/argus_cam_libavencoder.git|
+o|tegra/cuda-src/nvsample_cudaprocess|${GIT_SERVER}/tegra/cuda-src/nvsample_cudaprocess.git|
+o|tegra/gfx-src/nv-xconfig|${GIT_SERVER}/tegra/gfx-src/nv-xconfig.git|
+o|tegra/gst-src/gst-egl|${GIT_SERVER}/tegra/gst-src/gst-egl.git|
+o|tegra/gst-src/gst-jpeg|${GIT_SERVER}/tegra/gst-src/gst-jpeg.git|
+o|tegra/gst-src/gst-nvarguscamera|${GIT_SERVER}/tegra/gst-src/gst-nvarguscamera.git|
+o|tegra/gst-src/gst-nvcompositor|${GIT_SERVER}/tegra/gst-src/gst-nvcompositor.git|
+o|tegra/gst-src/gst-nvipcpipeline|${GIT_SERVER}/tegra/gst-src/gst-nvipcpipeline.git|
+o|tegra/gst-src/gst-nvsiplcamera|${GIT_SERVER}/tegra/gst-src/gst-nvsiplcamera.git|
+o|tegra/gst-src/gst-nvtee|${GIT_SERVER}/tegra/gst-src/gst-nvtee.git|
+o|tegra/gst-src/gst-nvunixfd|${GIT_SERVER}/tegra/gst-src/gst-nvunixfd.git|
+o|tegra/gst-src/gst-nvv4l2camera|${GIT_SERVER}/tegra/gst-src/gst-nvv4l2camera.git|
+o|tegra/gst-src/gst-nvvidconv|${GIT_SERVER}/tegra/gst-src/gst-nvvidconv.git|
+o|tegra/gst-src/gst-nvvideo4linux2|${GIT_SERVER}/tegra/gst-src/gst-nvvideo4linux2.git|
+o|tegra/gst-src/libgstnvcustomhelper|${GIT_SERVER}/tegra/gst-src/libgstnvcustomhelper.git|
+o|tegra/gst-src/libgstnvdrmvideosink|${GIT_SERVER}/tegra/gst-src/libgstnvdrmvideosink.git|
+o|tegra/gst-src/libgstnvdsseimeta-public|${GIT_SERVER}/tegra/gst-src/libgstnvdsseimeta-public.git|
+o|tegra/gst-src/libgstnvvideosinks|${GIT_SERVER}/tegra/gst-src/libgstnvvideosinks.git|
+o|tegra/gst-src/nvgstapps|${GIT_SERVER}/tegra/gst-src/nvgstapps.git|
+o|tegra/gst-src/opencv_gst_samples|${GIT_SERVER}/tegra/gst-src/opencv_gst_samples.git|
+o|tegra/hafnium-src/hafnium|${GIT_SERVER}/tegra/hafnium-src/hafnium.git|
+o|tegra/nv-sci-src/nvsci_headers|${GIT_SERVER}/tegra/nv-sci-src/nvsci_headers.git|
+o|tegra/nv-sci-src/nvsci_samples|${GIT_SERVER}/tegra/nv-sci-src/nvsci_samples.git|
+o|tegra/openwfd-src/openwfd_headers|${GIT_SERVER}/tegra/openwfd-src/openwfd_headers.git|
+o|tegra/openwfd-src/openwfd_samples|${GIT_SERVER}/tegra/openwfd-src/openwfd_samples.git|
+o|tegra/optee-src/atf|${GIT_SERVER}/tegra/optee-src/atf.git|
+o|tegra/optee-src/atf_t264|${GIT_SERVER}/tegra/optee-src/atf_t264.git|
+o|tegra/optee-src/nv-optee|${GIT_SERVER}/tegra/optee-src/nv-optee.git|
+o|tegra/spe-src/spe-freertos-bsp|${GIT_SERVER}/tegra/spe-src/spe-freertos-bsp.git|
+o|tegra/v4l2-src/libv4l2_nvargus|${GIT_SERVER}/tegra/v4l2-src/libv4l2_nvargus.git|
+o|tegra/v4l2-src/v4l2_libs|${GIT_SERVER}/tegra/v4l2-src/v4l2_libs.git|
+o|tegra/webrtc-app-src/argus-camera-app|${GIT_SERVER}/tegra/webrtc-app-src/argus-camera-app.git|
 "
 }
 
 function GetGitServer {
 	local REFERENCE_REPO="$1"
 	# Git servers in priority order (will try in order until one works).
-	# Note that a colon is needed in the URL when we extract the DNLOAD
-	# field elsewhere using the "cut" command.
 	local GIT_SERVERS=("https://gitlab.com/nvidia/nv-tegra" "git://nv-tegra.nvidia.com")
 
 	echo "Detecting available git server..." >&2
@@ -175,8 +174,8 @@ function Usages {
 	echo ""
 	echo "$SOURCE_INFO" | while read LINE; do
 		if [ ! -z "$LINE" ]; then
-			OP=$(echo "$LINE" | cut -f 1 -d ':')
-			DESC=$(echo "$LINE" | cut -f 2 -d ':')
+			OP=$(echo "$LINE" | cut -f 1 -d '|')
+			DESC=$(echo "$LINE" | cut -f 2 -d '|')
 			if [[ ! " ${PROCESSED[@]} " =~ " ${OP} " ]]; then
 				echo "     -${OP}         : Download sources for "
 				PROCESSED+=("${OP}")
@@ -194,9 +193,9 @@ function ProcessSwitch {
 	local found=0
 
 	for ((i=0; i < NSOURCES; i++)); do
-		local OP=$(echo "${SOURCE_INFO_PROCESSED[i]}" | cut -f 1 -d ':')
+		local OP=$(echo "${SOURCE_INFO_PROCESSED[i]}" | cut -f 1 -d '|')
 		if [ "-${OP}" == "$SWITCH" ]; then
-			SOURCE_INFO_PROCESSED[i]="${SOURCE_INFO_PROCESSED[i]}${TAG}:y"
+			SOURCE_INFO_PROCESSED[i]="${SOURCE_INFO_PROCESSED[i]}${TAG}|y"
 			DALL=0
 			found=1
 		fi
@@ -333,7 +332,7 @@ NSOURCES=${#SOURCE_INFO_PROCESSED[*]}
 # Track processed options to avoid duplicates
 PROCESSED_OPS=()
 for ((i=0; i < NSOURCES; i++)); do
-	OP=$(echo "${SOURCE_INFO_PROCESSED[i]}" | cut -f 1 -d ':')
+	OP=$(echo "${SOURCE_INFO_PROCESSED[i]}" | cut -f 1 -d '|')
 	# Check if this option has already been added
 	if [[ ! " ${PROCESSED_OPS[*]} " =~ \ ${OP}\  ]]; then
 		GETOPT="${GETOPT}${OP}"
@@ -397,10 +396,10 @@ SetTag
 echo "Tag is set to ${TAG}"
 GRET=0
 for ((i=0; i < NSOURCES; i++)); do
-	OPT=$(echo "${SOURCE_INFO_PROCESSED[i]}" | cut -f 1 -d ':')
-	WHAT=$(echo "${SOURCE_INFO_PROCESSED[i]}" | cut -f 2 -d ':')
-	REPO=$(echo "${SOURCE_INFO_PROCESSED[i]}" | cut -f 3-4 -d ':')
-	DNLOAD=$(echo "${SOURCE_INFO_PROCESSED[i]}" | cut -f 6 -d ':')
+	OPT=$(echo "${SOURCE_INFO_PROCESSED[i]}" | cut -f 1 -d '|')
+	WHAT=$(echo "${SOURCE_INFO_PROCESSED[i]}" | cut -f 2 -d '|')
+	REPO=$(echo "${SOURCE_INFO_PROCESSED[i]}" | cut -f 3 -d '|')
+	DNLOAD=$(echo "${SOURCE_INFO_PROCESSED[i]}" | cut -f 5 -d '|')
 
 	if [ $DALL -eq 1 -o "${DNLOAD}" = "y" ]; then
 		DownloadAndSync "$WHAT" "${LDK_DIR}/${WHAT}" "${REPO}" "${TAG}" "${OPT}"

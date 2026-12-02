@@ -34,6 +34,24 @@ obj-m += nv_ar0234.o
 obj-m += nv_hawk_owl.o
 obj-m += max929x.o
 obj-m += ar0234_gmsl.o
+obj-m += gmsl_imx390.o
+obj-m += gmsl_li23.o
+obj-m += gmsl_avs115d.o
+obj-m += nu4k_cam_all.o
+
+## orbbec max9296/max96712+ max9295d + G300
+obj-m += obc_max9296.o
+obj-m += obc_max96712.o
+
+subdir-ccflags-y += -DCONFIG_TEGRA_CAMERA_PLATFORM
+obj-m += g300.o
+g300-objs := obc_g300_seri.o obc_g300_ctrl.o obc_g300.o
+
+## common camera driver
+## gmsl_port: multi-mode FLEX DT (mode0..4) — ~/test old tool
+## gmsl_port_mix: single mode0 from DT — ~/gmsl-camera-na101 mix/flex-v2/dynamic
+obj-m += gmsl_port.o
+obj-m += gmsl_port_mix.o
 endif
 
 obj-m += pca9570.o

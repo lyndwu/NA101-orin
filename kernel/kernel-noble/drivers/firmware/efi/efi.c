@@ -668,13 +668,13 @@ static __init int match_config_table(const efi_guid_t *guid,
 
 static __init void reserve_unaccepted(struct efi_unaccepted_memory *unaccepted)
 {
-	phys_addr_t start, size;
+	phys_addr_t start, end;
 
 	start = PAGE_ALIGN_DOWN(efi.unaccepted);
-	size = PAGE_ALIGN(sizeof(*unaccepted) + unaccepted->size);
+	end = PAGE_ALIGN(efi.unaccepted + sizeof(*unaccepted) + unaccepted->size);
 
-	memblock_add(start, size);
-	memblock_reserve(start, size);
+	memblock_add(start, end - start);
+	memblock_reserve(start, end - start);
 }
 
 int __init efi_config_parse_tables(const efi_config_table_t *config_tables,
@@ -1072,7 +1072,7 @@ int efi_status_to_err(efi_status_t status)
 	size_t num = sizeof(efi_error_codes) / sizeof(struct efi_error_code);
 
 	found = bsearch((void *)(uintptr_t)status, efi_error_codes,
-			sizeof(struct efi_error_code), num,
+			num, sizeof(struct efi_error_code),
 			efi_status_cmp_bsearch);
 	if (!found)
 		return -EINVAL;
@@ -1086,7 +1086,7 @@ efi_status_to_str(efi_status_t status)
 	size_t num = sizeof(efi_error_codes) / sizeof(struct efi_error_code);
 
 	found = bsearch((void *)(uintptr_t)status, efi_error_codes,
-			sizeof(struct efi_error_code), num,
+			num, sizeof(struct efi_error_code),
 			efi_status_cmp_bsearch);
 	if (!found)
 		return "Unknown error code";

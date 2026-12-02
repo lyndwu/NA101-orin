@@ -79,7 +79,14 @@ config PREEMPT_AUTO
 	depends on HAVE_PREEMPT_AUTO
 	select PREEMPT_BUILD_AUTO
 	help
-	  Add some sensible blurb here
+	  Scheduler-driven preemption similar to full preemption, but less
+	  eager to preempt SCHED_NORMAL tasks. Lazy reschedule is requested
+	  with a separate thread flag and is honoured on return to user or
+	  guest, recovering some voluntary-preempt throughput while keeping
+	  better latencies than PREEMPT_NONE.
+
+	  Select this for a balance between desktop/embedded latency and
+	  server throughput.
 
 config PREEMPT_RT
 	bool "Fully Preemptible Kernel (Real-Time)"
@@ -148,4 +155,14 @@ config SCHED_CORE
 	  which is the likely usage by Linux distributions, there should
 	  be no measurable impact on performance.
 
+config ARCH_WANTS_RT_DELAYED_SIGNALS
+	bool
+	help
+	  This option is selected by architectures where raising signals
+	  can happen in atomic contexts on PREEMPT_RT enabled kernels. This
+	  option delays raising the signal until the return to user space
+	  loop where it is also delivered. X86 requires this to deliver
+	  signals from trap handlers which run on IST stacks.
 
+config RT_DELAYED_SIGNALS
+	def_bool PREEMPT_RT && ARCH_WANTS_RT_DELAYED_SIGNALS

@@ -79,10 +79,6 @@ enum {
 	REG_ST_ITIP,
 	REG_ST_ABCR,
 	REG_ST_ABIMSC,
-	REG_NV_MIS,
-	REG_NV_MIM,
-	REG_NV_MMIS,
-	REG_NV_MIC,
 
 	/* The size of the array - must be last */
 	REG_ARRAY_SIZE,
@@ -119,9 +115,9 @@ struct vendor_data {
 	bool			cts_event_workaround;
 	bool			always_enabled;
 	bool			fixed_options;
-	bool			enable_car;
-	bool			dma_workaround;
-	bool			eord_interrupt;
+	bool			skip_ibrd_fbrd;
+	bool			set_uartclk_rate;
+	bool			reset_on_register;
 
 	unsigned int (*get_fifosize)(struct amba_device *dev);
 };
@@ -177,44 +173,6 @@ static const struct vendor_data vendor_qdt_qdf2400_e44 = {
 };
 #endif
 
-static u16 pl011_tegra_offsets[REG_ARRAY_SIZE] = {
-	[REG_DR] = UART01x_DR,
-	[REG_FR] = UART01x_FR,
-	[REG_LCRH_RX] = UART011_LCRH,
-	[REG_LCRH_TX] = UART011_LCRH,
-	[REG_IBRD] = UART011_IBRD,
-	[REG_FBRD] = UART011_FBRD,
-	[REG_CR] = UART011_CR,
-	[REG_IFLS] = UART011_IFLS,
-	[REG_IMSC] = UART011_IMSC,
-	[REG_RIS] = UART011_RIS,
-	[REG_MIS] = UART011_MIS,
-	[REG_ICR] = UART011_ICR,
-	[REG_DMACR] = UART011_DMACR,
-	[REG_NV_MIS] = NV_UART011_MIS,
-	[REG_NV_MIM] = NV_UART011_MIM,
-	[REG_NV_MMIS] = NV_UART011_MIS,
-	[REG_NV_MIC] = NV_UART011_MIC,
-};
-
-static struct vendor_data vendor_nvidia = {
-	.reg_offset		= pl011_tegra_offsets,
-	.ifls			= UART011_IFLS_RX4_8|UART011_IFLS_TX4_8,
-	.fr_busy		= UART01x_FR_BUSY,
-	.fr_dsr			= UART01x_FR_DSR,
-	.fr_cts			= UART01x_FR_CTS,
-	.fr_ri			= UART011_FR_RI,
-	.oversampling		= false,
-	.dma_threshold		= false,
-	.cts_event_workaround	= false,
-	.always_enabled		= false,
-	.fixed_options		= false,
-	.enable_car		= true,
-	.dma_workaround		= true,
-	.eord_interrupt		= true,
-	.get_fifosize		= get_fifosize_arm,
-};
-
 static u16 pl011_st_offsets[REG_ARRAY_SIZE] = {
 	[REG_DR] = UART01x_DR,
 	[REG_ST_DMAWM] = ST_UART011_DMAWM,
@@ -262,6 +220,29 @@ static struct vendor_data vendor_st = {
 	.get_fifosize		= get_fifosize_st,
 };
 
+static unsigned int get_fifosize_nvidia(struct amba_device *dev)
+{
+	return 32;
+}
+
+static struct vendor_data vendor_nvidia = {
+	.reg_offset		= pl011_std_offsets,
+	.ifls			= UART011_IFLS_RX4_8 | UART011_IFLS_TX4_8,
+	.fr_busy		= UART01x_FR_BUSY,
+	.fr_dsr			= UART01x_FR_DSR,
+	.fr_cts			= UART01x_FR_CTS,
+	.fr_ri			= UART011_FR_RI,
+	.oversampling		= false,
+	.dma_threshold		= false,
+	.cts_event_workaround	= false,
+	.always_enabled		= false,
+	.fixed_options		= false,
+	.skip_ibrd_fbrd		= true,
+	.set_uartclk_rate	= true,
+	.reset_on_register	= true,
+	.get_fifosize		= get_fifosize_nvidia,
+};
+
 /* Deals with DMA transactions */
 
 struct pl011_dmabuf {
@@ -299,7 +280,6 @@ struct uart_amba_port {
 	struct uart_port	port;
 	const u16		*reg_offset;
 	struct clk		*clk;
-	struct reset_control	*rst;
 	const struct vendor_data *vendor;
 	unsigned int		dmacr;		/* dma control reg */
 	unsigned int		im;		/* interrupt mask */
@@ -393,10 +373,7 @@ static int pl011_fifo_to_tty(struct uart_amba_port *uap)
 				flag = TTY_FRAME;
 		}
 
-		uart_port_unlock(&uap->port);
-		sysrq = uart_handle_sysrq_char(&uap->port, ch & 255);
-		uart_port_lock(&uap->port);
-
+		sysrq = uart_prepare_sysrq_char(&uap->port, ch & 255);
 		if (!sysrq)
 			uart_insert_char(&uap->port, ch, UART011_DR_OE, ch, flag);
 	}
@@ -652,19 +629,6 @@ static int pl011_dma_tx_refill(struct uart_amba_port *uap)
 	 */
 	count -= 1;
 
-	/*
-	 * Tegra GPC DMA driver requires the data to be multiple of burst size.
-	 * Make count a multiple of burst size.
-	 */
-	if (uap->vendor->dma_workaround) {
-		count -= (count % (uap->fifosize >> 1));
-
-		if (count < (uap->fifosize >> 1)) {
-			uap->dmatx.queued = false;
-			return 0;
-		}
-	}
-
 	/* Else proceed to copy the TX chars to the DMA buffer and fire DMA */
 	if (count > PL011_DMA_BUFFER_SIZE)
 		count = PL011_DMA_BUFFER_SIZE;
@@ -683,6 +647,14 @@ static int pl011_dma_tx_refill(struct uart_amba_port *uap)
 		if (second)
 			memcpy(&dmatx->dbuf.buf[first], &xmit->buf[0], second);
 	}
+
+	/*
+	 * Align the TX buffer length to the DMA controller's copy_align
+	 * requirements. Some DMA controllers (e.g., Tegra GPC DMA) require
+	 * word-aligned transfers. Unaligned bytes will be sent via PIO.
+	 */
+	if (chan->device->copy_align)
+		count = ALIGN_DOWN(count, 1 << chan->device->copy_align);
 
 	dmatx->dbuf.len = count;
 
@@ -1060,7 +1032,7 @@ static void pl011_dma_rx_callback(void *data)
 	ret = pl011_dma_rx_trigger_dma(uap);
 
 	pl011_dma_rx_chars(uap, pending, lastbuf, false);
-	uart_port_unlock_irq(&uap->port);
+	uart_unlock_and_check_sysrq(&uap->port);
 	/*
 	 * Do this check after we picked the DMA chars so we don't
 	 * get some IRQ immediately from RX.
@@ -1217,16 +1189,8 @@ skip_rx:
 
 static void pl011_dma_shutdown(struct uart_amba_port *uap)
 {
-	unsigned int cr;
 	if (!(uap->using_tx_dma || uap->using_rx_dma))
 		return;
-
-	/* Fix potential deadlock when UART loopback is enabled. */
-	cr = pl011_read(uap, REG_CR);
-	if (cr & UART011_CR_LBE) {
-		cr &= ~(UART011_CR_RTSEN | UART011_CR_CTSEN);
-		pl011_write(cr, uap, REG_CR);
-	}
 
 	/* Disable RX and TX DMA */
 	while (pl011_read(uap, REG_FR) & uap->vendor->fr_busy)
@@ -1435,9 +1399,6 @@ static void pl011_stop_rx(struct uart_port *port)
 		     UART011_PEIM | UART011_BEIM | UART011_OEIM);
 	pl011_write(uap->im, uap, REG_IMSC);
 
-	if (uap->vendor->eord_interrupt)
-		pl011_write(~NV_UART011_EORDIM, uap, REG_NV_MIM);
-
 	pl011_dma_rx_stop(uap);
 }
 
@@ -1591,11 +1552,10 @@ static void check_apply_cts_event_workaround(struct uart_amba_port *uap)
 static irqreturn_t pl011_int(int irq, void *dev_id)
 {
 	struct uart_amba_port *uap = dev_id;
-	unsigned long flags;
 	unsigned int status, pass_counter = AMBA_ISR_PASS_LIMIT;
 	int handled = 0;
 
-	uart_port_lock_irqsave(&uap->port, &flags);
+	uart_port_lock(&uap->port);
 	status = pl011_read(uap, REG_RIS) & uap->im;
 	if (status) {
 		do {
@@ -1609,14 +1569,6 @@ static irqreturn_t pl011_int(int irq, void *dev_id)
 					pl011_dma_rx_irq(uap);
 				else
 					pl011_rx_chars(uap);
-
-				/*
-				 * Clear EORD interrupt as receive timeout
-				 * interrupt already triggered.
-				 */
-				if (uap->vendor->eord_interrupt)
-					pl011_write(NV_UART011_EORDIC, uap,
-						    REG_NV_MIC);
 			}
 			if (status & (UART011_DSRMIS | UART011_DCDMIS |
 				      UART011_CTSMIS | UART011_RIMIS))
@@ -1630,37 +1582,9 @@ static irqreturn_t pl011_int(int irq, void *dev_id)
 			status = pl011_read(uap, REG_RIS) & uap->im;
 		} while (status != 0);
 		handled = 1;
-	} else {
-		/*
-		 * We are here because Receive timeout interrupt did not fire.
-		 * Check if EORD interrupt is supported.
-		 */
-		if (!uap->vendor->eord_interrupt)
-			goto out;
-
-		status = pl011_read(uap, REG_NV_MMIS);
-		if (!status)
-			goto out;
-
-		do {
-			pl011_write(NV_UART011_EORDIC, uap,
-				    REG_NV_MIC);
-
-			if (status & NV_UART011_EORDIS) {
-				if (pl011_dma_rx_running(uap))
-					pl011_dma_rx_irq(uap);
-				else
-					pl011_rx_chars(uap);
-			}
-
-			status = pl011_read(uap, REG_NV_MMIS);
-		} while (status != 0);
-
-		handled = 1;
 	}
 
-out:
-	uart_port_unlock_irqrestore(&uap->port, flags);
+	uart_unlock_and_check_sysrq(&uap->port);
 
 	return IRQ_RETVAL(handled);
 }
@@ -1899,13 +1823,8 @@ static void pl011_enable_interrupts(struct uart_amba_port *uap)
 	}
 
 	uap->im = UART011_RTIM;
-	if (!pl011_dma_rx_running(uap)) {
+	if (!pl011_dma_rx_running(uap))
 		uap->im |= UART011_RXIM;
-	} else {
-		/* Enable EORD interrupt only if DMA is running. */
-		if (uap->vendor->eord_interrupt)
-			pl011_write(NV_UART011_EORDIM, uap, REG_NV_MIM);
-	}
 	pl011_write(uap->im, uap, REG_IMSC);
 	uart_port_unlock_irqrestore(&uap->port, flags);
 }
@@ -1918,17 +1837,8 @@ static void pl011_unthrottle_rx(struct uart_port *port)
 	uart_port_lock_irqsave(&uap->port, &flags);
 
 	uap->im = UART011_RTIM;
-	if (!pl011_dma_rx_running(uap)) {
+	if (!pl011_dma_rx_running(uap))
 		uap->im |= UART011_RXIM;
-	} else {
-		if (uap->vendor->eord_interrupt)
-			pl011_write(NV_UART011_EORDIM, uap, REG_NV_MIM);
-
-		if (uap->using_rx_dma) {
-			uap->dmacr |= UART011_RXDMAE;
-			pl011_write(uap->dmacr, uap, REG_DMACR);
-		}
-	}
 
 	pl011_write(uap->im, uap, REG_IMSC);
 
@@ -2146,6 +2056,7 @@ pl011_set_termios(struct uart_port *port, struct ktermios *termios,
 	unsigned int lcr_h, old_cr;
 	unsigned long flags;
 	unsigned int baud, quot, clkdiv;
+	unsigned int max_baud;
 	unsigned int bits;
 
 	if (uap->vendor->oversampling)
@@ -2153,13 +2064,32 @@ pl011_set_termios(struct uart_port *port, struct ktermios *termios,
 	else
 		clkdiv = 16;
 
-	if (uap->vendor->enable_car) {
-		baud = tty_termios_baud_rate(termios);
-		clk_set_rate(uap->clk, baud * clkdiv);
+	max_baud = port->uartclk / clkdiv;
+
+	if (uap->vendor->set_uartclk_rate) {
+		long max_clkrate = clk_round_rate(uap->clk, UINT_MAX);
+
+		/*
+		 * Clock is reprogrammable - determine max baud from the clock's
+		 * maximum rate, not the current uartclk.
+		 */
+		if (max_clkrate > 0)
+			max_baud = max_clkrate / clkdiv;
 	}
-	else {
-		baud = uart_get_baud_rate(port, termios, old, 0,
-					  port->uartclk / clkdiv);
+
+	/*
+	 * Ask the core to calculate the divisor for us.
+	 */
+	baud = uart_get_baud_rate(port, termios, old, 0, max_baud);
+
+	if (uap->vendor->set_uartclk_rate) {
+		int err;
+
+		err = clk_set_rate(uap->clk, baud * clkdiv);
+		if (err) {
+			dev_err(port->dev, "Failed to set clock rate: %d\n", err);
+			return;
+		}
 	}
 
 #ifdef CONFIG_DMA_ENGINE
@@ -2169,13 +2099,6 @@ pl011_set_termios(struct uart_port *port, struct ktermios *termios,
 	if (uap->dmarx.auto_poll_rate)
 		uap->dmarx.poll_rate = DIV_ROUND_UP(10000000, baud);
 #endif
-
-	if (!uap->vendor->enable_car) {
-		if (baud > port->uartclk / 16)
-			quot = DIV_ROUND_CLOSEST(port->uartclk * 8, baud);
-		else
-			quot = DIV_ROUND_CLOSEST(port->uartclk * 4, baud);
-	}
 
 	switch (termios->c_cflag & CSIZE) {
 	case CS5:
@@ -2247,13 +2170,18 @@ pl011_set_termios(struct uart_port *port, struct ktermios *termios,
 			old_cr &= ~ST_UART011_CR_OVSFACT;
 	}
 
-	if (!uap->vendor->enable_car) {
+	if (!uap->vendor->skip_ibrd_fbrd) {
+		if (baud > port->uartclk / 16)
+			quot = DIV_ROUND_CLOSEST(port->uartclk * 8, baud);
+		else
+			quot = DIV_ROUND_CLOSEST(port->uartclk * 4, baud);
+
 		/*
-		* Workaround for the ST Micro oversampling variants to
-		* increase the bitrate slightly, by lowering the divisor,
-		* to avoid delayed sampling of start bit at high speeds,
-		* else we see data corruption.
-		*/
+		 * Workaround for the ST Micro oversampling variants to
+		 * increase the bitrate slightly, by lowering the divisor,
+		 * to avoid delayed sampling of start bit at high speeds,
+		 * else we see data corruption.
+		 */
 		if (uap->vendor->oversampling) {
 			if (baud >= 3000000 && baud < 3250000 && quot > 1)
 				quot -= 1;
@@ -2264,6 +2192,7 @@ pl011_set_termios(struct uart_port *port, struct ktermios *termios,
 		pl011_write(quot & 0x3f, uap, REG_FBRD);
 		pl011_write(quot >> 6, uap, REG_IBRD);
 	}
+
 	/*
 	 * ----------v----------v----------v----------v-----
 	 * NOTE: REG_LCRH_TX and REG_LCRH_RX MUST BE WRITTEN AFTER
@@ -2437,13 +2366,10 @@ pl011_console_write(struct console *co, const char *s, unsigned int count)
 
 	clk_enable(uap->clk);
 
-	local_irq_save(flags);
-	if (uap->port.sysrq)
-		locked = 0;
-	else if (oops_in_progress)
-		locked = uart_port_trylock(&uap->port);
+	if (oops_in_progress)
+		locked = uart_port_trylock_irqsave(&uap->port, &flags);
 	else
-		uart_port_lock(&uap->port);
+		uart_port_lock_irqsave(&uap->port, &flags);
 
 	/*
 	 *	First save the CR then disable the interrupts
@@ -2469,8 +2395,7 @@ pl011_console_write(struct console *co, const char *s, unsigned int count)
 		pl011_write(old_cr, uap, REG_CR);
 
 	if (locked)
-		uart_port_unlock(&uap->port);
-	local_irq_restore(flags);
+		uart_port_unlock_irqrestore(&uap->port, flags);
 
 	clk_disable(uap->clk);
 }
@@ -2479,6 +2404,7 @@ static void pl011_console_get_options(struct uart_amba_port *uap, int *baud,
 				      int *parity, int *bits)
 {
 	unsigned int lcr_h, ibrd, fbrd;
+	unsigned int clkdiv;
 
 	if (!(pl011_read(uap, REG_CR) & UART01x_CR_UARTEN))
 		return;
@@ -2498,10 +2424,15 @@ static void pl011_console_get_options(struct uart_amba_port *uap, int *baud,
 	else
 		*bits = 8;
 
-	ibrd = pl011_read(uap, REG_IBRD);
-	fbrd = pl011_read(uap, REG_FBRD);
+	if (uap->vendor->skip_ibrd_fbrd) {
+		clkdiv = 64;
+	} else {
+		ibrd = pl011_read(uap, REG_IBRD);
+		fbrd = pl011_read(uap, REG_FBRD);
+		clkdiv = 64 * ibrd + fbrd;
+	}
 
-	*baud = uap->port.uartclk * 4 / (64 * ibrd + fbrd);
+	*baud = uap->port.uartclk * 4 / clkdiv;
 
 	if (uap->vendor->oversampling &&
 	    (pl011_read(uap, REG_CR) & ST_UART011_CR_OVSFACT))
@@ -2611,7 +2542,7 @@ static int pl011_console_match(struct console *co, char *name, int idx,
 			continue;
 
 		co->index = i;
-		port->cons = co;
+		uart_port_set_cons(port, co);
 		return pl011_console_setup(co, options);
 	}
 
@@ -2868,16 +2799,6 @@ static int pl011_register_port(struct uart_amba_port *uap)
 {
 	int ret, i;
 
-	/* Reset the controller and enable clock for initial reg_write.
-	 * This is required for Tegra Pl011 controller.
-	 */
-	if (uap->vendor->enable_car) {
-		reset_control_assert(uap->rst);
-		udelay(10);
-		reset_control_deassert(uap->rst);
-		clk_prepare_enable(uap->clk);
-	}
-
 	/* Ensure interrupts from this UART are masked and cleared */
 	pl011_write(0, uap, REG_IMSC);
 	pl011_write(0xffff, uap, REG_ICR);
@@ -2912,6 +2833,7 @@ static int pl011_probe(struct amba_device *dev, const struct amba_id *id)
 {
 	struct uart_amba_port *uap;
 	struct vendor_data *vendor = id->data;
+	struct reset_control *rst;
 	int portnr, ret;
 	u32 val;
 
@@ -2928,11 +2850,26 @@ static int pl011_probe(struct amba_device *dev, const struct amba_id *id)
 	if (IS_ERR(uap->clk))
 		return PTR_ERR(uap->clk);
 
-	if (vendor->enable_car) {
-		uap->rst = devm_reset_control_get_exclusive(&dev->dev,
-							    "serial");
-		if (IS_ERR(uap->rst))
-			return PTR_ERR(uap->rst);
+	if (vendor->reset_on_register) {
+		rst = devm_reset_control_get_optional_exclusive(&dev->dev, "serial");
+		if (IS_ERR(rst))
+			return PTR_ERR(rst);
+
+		/*
+		 * Skip the reset if firmware has already deasserted it (or
+		 * no reset is described): a reset pulse here would disable
+		 * an active earlycon and drop the bootloader-programmed
+		 * console configuration. Reset providers that cannot report
+		 * the line status get the pulse unconditionally.
+		 */
+		if (reset_control_status(rst) != 0) {
+			ret = reset_control_reset(rst);
+			if (ret) {
+				dev_err(&dev->dev,
+					"failed to reset UART: %d\n", ret);
+				return ret;
+			}
+		}
 	}
 
 	uap->reg_offset = vendor->reg_offset;
@@ -3119,8 +3056,8 @@ static const struct amba_id pl011_ids[] = {
 		.data	= &vendor_st,
 	},
 	{
-		.id	= 0x00051011,
-		.mask	= 0x00ffffff,
+		.id	= 0x0006b011,
+		.mask	= 0x000fffff,
 		.data	= &vendor_nvidia,
 	},
 	{ 0, 0 },

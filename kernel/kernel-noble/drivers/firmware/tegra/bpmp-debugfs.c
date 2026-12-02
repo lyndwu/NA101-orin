@@ -2,6 +2,7 @@
 /*
  * Copyright (c) 2017, NVIDIA CORPORATION.  All rights reserved.
  */
+#include <linux/cleanup.h>
 #include <linux/debugfs.h>
 #include <linux/dma-mapping.h>
 #include <linux/slab.h>
@@ -468,7 +469,7 @@ static int bpmp_populate_debugfs_inband(struct tegra_bpmp *bpmp,
 			dentry = debugfs_create_file(name, mode, parent, bpmp,
 						     &bpmp_debug_fops);
 			if (IS_ERR(dentry)) {
-				err = -ENOMEM;
+				err = PTR_ERR(dentry);
 				goto out;
 			}
 		}
@@ -719,7 +720,7 @@ static int bpmp_populate_dir(struct tegra_bpmp *bpmp, struct seqbuf *seqbuf,
 		if (t & DEBUGFS_S_ISDIR) {
 			dentry = debugfs_create_dir(name, parent);
 			if (IS_ERR(dentry))
-				return -ENOMEM;
+				return PTR_ERR(dentry);
 			err = bpmp_populate_dir(bpmp, seqbuf, dentry, depth+1);
 			if (err < 0)
 				return err;
@@ -732,7 +733,7 @@ static int bpmp_populate_dir(struct tegra_bpmp *bpmp, struct seqbuf *seqbuf,
 						     parent, bpmp,
 						     &debugfs_fops);
 			if (IS_ERR(dentry))
-				return -ENOMEM;
+				return PTR_ERR(dentry);
 		}
 	}
 
@@ -769,11 +770,21 @@ free:
 	return err;
 }
 
+static DEFINE_MUTEX(bpmp_debugfs_root_lock);
+static struct dentry *bpmp_debugfs_root;
+
+static struct dentry *bpmp_debugfs_get_root(void)
+{
+	guard(mutex)(&bpmp_debugfs_root_lock);
+	if (!bpmp_debugfs_root)
+		bpmp_debugfs_root = debugfs_create_dir("bpmp", NULL);
+	return bpmp_debugfs_root;
+}
+
 int tegra_bpmp_init_debugfs(struct tegra_bpmp *bpmp)
 {
-	struct dentry *root;
-	struct dentry *symlink = NULL;
-	char tmp[10];
+	struct dentry *root, *d;
+	char name[32];
 	bool inband;
 	int err;
 
@@ -782,22 +793,24 @@ int tegra_bpmp_init_debugfs(struct tegra_bpmp *bpmp)
 	if (!inband && !tegra_bpmp_mrq_is_supported(bpmp, MRQ_DEBUGFS))
 		return 0;
 
+	root = bpmp_debugfs_get_root();
+	if (IS_ERR(root))
+		return PTR_ERR(root);
+
 	if (dev_to_node(bpmp->dev) == NUMA_NO_NODE) {
-		root = debugfs_create_dir("bpmp", NULL);
+		d = root;
 	} else {
-		snprintf(tmp, sizeof(tmp), "bpmp%d", dev_to_node(bpmp->dev));
-		root = debugfs_create_dir(tmp, NULL);
+		snprintf(name, sizeof(name), "%d-bpmp", dev_to_node(bpmp->dev));
+		d = debugfs_create_dir(name, root);
+		if (IS_ERR(d)) {
+			err = PTR_ERR(d);
+			goto out;
+		}
 	}
 
-	if (IS_ERR(root))
-		return -ENOMEM;
-
-	if (dev_to_node(bpmp->dev) == 0)
-		symlink = debugfs_create_symlink("bpmp", NULL, "bpmp0");
-
-	bpmp->debugfs_mirror = debugfs_create_dir("debug", root);
+	bpmp->debugfs_mirror = debugfs_create_dir("debug", d);
 	if (IS_ERR(bpmp->debugfs_mirror)) {
-		err = -ENOMEM;
+		err = PTR_ERR(bpmp->debugfs_mirror);
 		goto out;
 	}
 
@@ -807,10 +820,31 @@ int tegra_bpmp_init_debugfs(struct tegra_bpmp *bpmp)
 	else
 		err = bpmp_populate_debugfs_shmem(bpmp);
 
+	/*
+	 * Before multi-socket support, node 0 was reachable as bpmp/debug via
+	 * a bpmp -> bpmp0 symlink. Keep that path resolving now that each
+	 * socket is nested under <node>-bpmp, since tools and tests still
+	 * reference it. Losing only the legacy alias is not fatal.
+	 */
+	if (!err && d != root && dev_to_node(bpmp->dev) == 0) {
+		char target[sizeof(name) + sizeof("/debug")];
+
+		snprintf(target, sizeof(target), "%s/debug", name);
+		debugfs_create_symlink("debug", root, target);
+	}
+
 out:
 	if (err < 0) {
-		debugfs_remove(symlink);
-		debugfs_remove_recursive(root);
+		if (!IS_ERR(d))
+			debugfs_remove_recursive(d);
+
+		guard(mutex)(&bpmp_debugfs_root_lock);
+		if (root == d) {
+			bpmp_debugfs_root = NULL;
+		} else if (simple_empty(root)) {
+			debugfs_remove(root);
+			bpmp_debugfs_root = NULL;
+		}
 	}
 
 	return err;

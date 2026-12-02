@@ -1175,14 +1175,15 @@ compile_test() {
             #
             CODE="
             #include <linux/pci.h>
+            #if defined(NV_LINUX_NVGRACE_EGM_H_PRESENT)
             #include <linux/nvgrace-egm.h>
+            #endif
             void conftest_egm_module_helper_api_present() {
-                struct pci_dev *pdev = NULL;
-                register_egm_node(pdev);
-                unregister_egm_node(pdev);
+                register_egm_node();
+                unregister_egm_node();
             }
             "
-            compile_check_conftest "$CODE" "NV_EGM_MODULE_HELPER_API_PRESENT" "" "types"
+            compile_check_conftest "$CODE" "NV_EGM_MODULE_HELPER_API_PRESENT" "" "functions"
         ;;
 
         egm_bad_pages_handling_support)
@@ -3191,6 +3192,19 @@ compile_test() {
             compile_check_conftest "$CODE" "NV_FOLLOW_PFN_PRESENT" "" "functions"
         ;;
 
+        pfn_is_map_memory)
+            #
+            # Determine if pfn_is_map_memory() function is present.
+            # It only exists on aarch64.
+            #
+            CODE="
+            #include <asm/page.h>
+            int conftest_pfn_is_map_memory(void) {
+                return pfn_is_map_memory(0);
+            }"
+            compile_check_conftest "$CODE" "NV_PFN_IS_MAP_MEMORY_PRESENT" "" "functions"
+        ;;
+
         follow_pte_arg_vma)
             #
             # Determine if the first argument of follow_pte is
@@ -5155,6 +5169,139 @@ compile_test() {
             }"
 
             compile_check_conftest "$CODE" "NV_IS_VMA_WRITE_LOCKED_HAS_MM_LOCK_SEQ_ARG" "" "types"
+        ;;
+
+        drm_atomic_commit_struct_present)
+            #
+            # Determine if 'struct drm_atomic_state' has been renamed to
+            # 'struct drm_atomic_commit'.
+            #
+            # Renamed by commit 5164f7e7ff8e ("drm: Rename struct
+            # drm_atomic_state to drm_atomic_commit"), expected in Linux v7.2.
+            #
+            CODE="
+            #include <drm/drm_atomic.h>
+
+            struct drm_atomic_commit state;"
+
+            compile_check_conftest "$CODE" "NV_DRM_ATOMIC_COMMIT_STRUCT_PRESENT" "" "types"
+        ;;
+
+        percpu_mm_counter)
+            #
+            # Determine if the mm_counter variable is percpu or an atomic
+            #
+            # Added by commit f1a7941 ("mm: convert mm's rss stats into percpu_counter") in 6.2.
+            #
+            CODE="
+            #include <linux/mm.h>
+            void conftest_percpu_mm_counter(struct mm_struct *mm) {
+                percpu_counter_add(&mm->rss_stat[0], 0);
+            }"
+
+            compile_check_conftest "$CODE" "NV_PERCPU_MM_COUNTER" "" "types"
+        ;;
+
+        drm_atomic_helper_connector_state_init)
+            #
+            # Determine if __drm_atomic_helper_connector_state_init is present.
+            #
+            # Added by commit b74940afe5bc ("drm/atomic-state-helper: Rename
+            # __drm_atomic_helper_connector_state_reset()") in v7.3-rc1.
+            #
+            CODE="
+            #include <drm/drm_atomic_helper.h>
+
+            void conftest_drm_atomic_helper_connector_state_init() {
+                __drm_atomic_helper_connector_state_init();
+            }"
+
+            compile_check_conftest "$CODE" "NV_DRM_ATOMIC_HELPER_CONNECTOR_STATE_INIT" "" "functions"
+        ;;
+
+        drm_atomic_helper_crtc_state_init)
+            #
+            # Determine if __drm_atomic_helper_crtc_state_init is present.
+            #
+            # Added by commit 915fdd2c7e87 ("drm/atomic-state-helper: Rename
+            # __drm_atomic_helper_crtc_state_reset()") in v7.3-rc1.
+            #
+            CODE="
+            #include <drm/drm_atomic_helper.h>
+
+            void conftest_drm_atomic_helper_crtc_state_init() {
+                __drm_atomic_helper_crtc_state_init();
+            }"
+
+            compile_check_conftest "$CODE" "NV_DRM_ATOMIC_HELPER_CRTC_STATE_INIT" "" "functions"
+        ;;
+
+        drm_atomic_helper_plane_state_init)
+            #
+            # Determine if __drm_atomic_helper_plane_state_init is present.
+            #
+            # Added by commit 3e5656ea5e73 ("drm/atomic-state-helper: Rename
+            # __drm_atomic_helper_plane_state_reset()") in v7.3-rc1.
+            #
+            CODE="
+            #include <drm/drm_atomic_helper.h>
+
+            void conftest_drm_atomic_helper_plane_state_init() {
+                __drm_atomic_helper_plane_state_init();
+            }"
+
+            compile_check_conftest "$CODE" "NV_DRM_ATOMIC_HELPER_PLANE_STATE_INIT" "" "functions"
+        ;;
+
+        drm_connector_funcs_has_atomic_create_state)
+            #
+            # Determine if drm_connector_funcs has a 'atomic_create_state' function pointer.
+            #
+            # Added by commit 6db0e11f4806 ("drm/connector: Add new atomic_create_state callback")
+            # in v7.3-rc1.
+            #
+            CODE="
+            #include <drm/drm_atomic_helper.h>
+
+            int conftest_drm_connector_funcs_has_atomic_create_state(void) {
+                return offsetof(struct drm_connector_funcs, atomic_create_state);
+            }"
+
+            compile_check_conftest "$CODE" "NV_DRM_CONNECTOR_FUNCS_HAS_ATOMIC_CREATE_STATE" "" "types"
+        ;;
+
+        drm_crtc_funcs_has_atomic_create_state)
+            #
+            # Determine if drm_crtc_funcs has a 'atomic_create_state' function pointer.
+            #
+            # Added by commit 58d426b5ed0d ("drm/crtc: Add new atomic_create_state callback")
+            # in v7.3-rc1.
+            #
+            CODE="
+            #include <drm/drm_atomic_helper.h>
+
+            int conftest_drm_crtc_funcs_has_atomic_create_state(void) {
+                return offsetof(struct drm_crtc_funcs, atomic_create_state);
+            }"
+
+            compile_check_conftest "$CODE" "NV_DRM_CRTC_FUNCS_HAS_ATOMIC_CREATE_STATE" "" "types"
+        ;;
+
+        drm_plane_funcs_has_atomic_create_state)
+            #
+            # Determine if drm_plane_funcs has a 'atomic_create_state' function pointer.
+            #
+            # Added by commit 1a185ddecaf9 ("drm/plane: Add new atomic_create_state callback")
+            # in v7.3-rc1.
+            #
+            CODE="
+            #include <drm/drm_atomic_helper.h>
+
+            int conftest_drm_plane_funcs_has_atomic_create_state(void) {
+                return offsetof(struct drm_plane_funcs, atomic_create_state);
+            }"
+
+            compile_check_conftest "$CODE" "NV_DRM_PLANE_FUNCS_HAS_ATOMIC_CREATE_STATE" "" "types"
         ;;
 
         # When adding a new conftest entry, please use the correct format for

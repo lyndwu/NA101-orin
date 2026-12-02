@@ -1,0 +1,83 @@
+/*
+ * Copyright (c) 2023, NVIDIA CORPORATION.  All rights reserved.
+ *
+ * SPDX-License-Identifier: BSD-3-Clause
+ */
+
+#ifndef	T264_DEFS_DTSI
+#define	T264_DEFS_DTSI
+
+/*******************************************************************************
+ * Helper macros to prepare the CPU node description
+ ******************************************************************************/
+#define CONCAT(x, y)	x##y
+#define CONC(x, y)	CONCAT(x, y)
+
+#define	ADR(n, v1, v0)			\
+	CPU##n:cpu@CONC(v1, v0) {
+
+#define	PRE				\
+	device_type = "cpu";		\
+	compatible = "arm,armv8";
+
+/* 64-bit value */
+#define	REG(v1, v0)			\
+	reg = <CONC(0x, v1) CONC(0x, v0)>;
+
+#define	POST				\
+	enable-method = "psci";		\
+	};
+
+/*
+ * n - CPU number
+ * m1 - top 32 bits of MPID
+ * m0 - low 32 bits of MPID
+ */
+#define	CPU(n, m1, m0)			\
+	ADR(n, m1, m0)			\
+	PRE				\
+	REG(m1, m0)			\
+	POST
+
+/*******************************************************************************
+ * Primary CPU node description
+ ******************************************************************************/
+#define	CPU_0				\
+	CPU0:cpu@0 {			\
+	PRE				\
+	reg = <0x0 0x0>;		\
+	POST
+
+/* SPMC (Hafnium) expects secondary CPUs in descending order */
+#define CPUS				\
+	CPU_0				\
+	CPU(27, 1, 000d0000)		\
+	CPU(26, 1, 000c0000)		\
+	CPU(25, 1, 000b0000)		\
+	CPU(24, 1, 000a0000)		\
+	CPU(23, 1, 00090000)		\
+	CPU(22, 1, 00080000)		\
+	CPU(21, 1, 00070000)		\
+	CPU(20, 1, 00060000)		\
+	CPU(19, 1, 00050000)		\
+	CPU(18, 1, 00040000)		\
+	CPU(17, 1, 00030000)		\
+	CPU(16, 1, 00020000)		\
+	CPU(15, 1, 00010000)		\
+	CPU(14, 1, 00000000)		\
+	CPU(13, 0, 000d0000)		\
+	CPU(12, 0, 000c0000)		\
+	CPU(11, 0, 000b0000)		\
+	CPU(10, 0, 000a0000)		\
+	CPU(9, 0, 00090000)		\
+	CPU(8, 0, 00080000)		\
+	CPU(7, 0, 00070000)		\
+	CPU(6, 0, 00060000)		\
+	CPU(5, 0, 00050000)		\
+	CPU(4, 0, 00040000)		\
+	CPU(3, 0, 00030000)		\
+	CPU(2, 0, 00020000)		\
+	CPU(1, 0, 00010000)
+
+
+#endif	/* T264_DEFS_DTSI */

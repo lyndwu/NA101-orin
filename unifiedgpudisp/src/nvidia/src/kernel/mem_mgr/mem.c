@@ -487,7 +487,12 @@ memConstructCommon_IMPL
     {
         status = memRegisterWithGsp(pGpu, RES_GET_CLIENT(pMemory), hParent, hMemory);
         if (status != NV_OK)
+        {
+            NV_STATUS unlinkStatus =
+                btreeUnlink(&pMemory->Node, &pMemory->pDevice->DevMemoryTable);
+            NV_ASSERT(unlinkStatus == NV_OK);
             goto done;
+        }
     }
 
     // Initialize the circular list item for tracking dup/sharing of pMemDesc
@@ -563,6 +568,7 @@ memRegisterWithGsp_IMPL
                                                              pMemory->Attr2,
                                                              pMemory->Flags,
                                                              &os02Flags));
+
     NV_RM_RPC_ALLOC_MEMORY(pGpu,
                            pClient->hClient,
                            hParent,
@@ -977,6 +983,13 @@ memCopyConstruct_IMPL
 
     NV_CHECK_OK_OR_GOTO(status, LEVEL_ERROR,
                         memCheckCopyPermissions(pMemorySrc, pDstGpu, pDstDevice), done);
+
+NV_CHECK_TRUE_OR_GOTO(status, LEVEL_ERROR,
+                      memdescGetAddressSpace(pMemorySrc->pMemDesc) != ADDR_FBMEM ||
+                      gpumgrGetGpuMask(pDstGpu) == gpumgrGetGpuMask(pSrcGpu) ||
+                      pParams->pSecInfo->privLevel >= RS_PRIV_LEVEL_KERNEL,
+                      NV_ERR_INVALID_ARGUMENT,
+                      done);
 
     // Initialize Memory
     pMemoryDst->categoryClassId = pMemorySrc->categoryClassId;

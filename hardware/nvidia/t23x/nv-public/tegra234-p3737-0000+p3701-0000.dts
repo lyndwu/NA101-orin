@@ -21,8 +21,20 @@
 	vendor_board_version = <BOARD_VERSION>;
 
 	bus@0{
+		/*
+		 * NA101: PAC.07 (= CAM12V_POC) 用于 M1 相机的 POC 供电使能，
+		 * 由 nu4k DT 的 poc-gpios 独占。
+		 *
+		 * 原 Jetson 公版 DTS 把 PAC.07 配成 C4 M.2 KeyM 的 PCIe
+		 * sub-device reset（nvidia,sub-rst-gpio）。pcie-tegra194.c 用
+		 * devm_gpiod_get_optional() 以 GPIOD_OUT_LOW 取该脚，会和 POC
+		 * 使能争用同一 GPIO：PCIe 先申请成功并拉低，导致 nu4k 申请
+		 * poc-gpios 失败、M1 相机不上电、GMSL2 链路锁不上
+		 * （实测 des 0x1a bit3=0、0x06 停在 GMSL1 的 0xf0、串行器
+		 *  0x40~0x4f 全部 I/O error）。
+		 * 该属性是可选的，这里去掉以释放 PAC.07。
+		 */
 		pcie@14160000 { //C4 M.2 KeyM
-			nvidia,sub-rst-gpio = <&gpio TEGRA234_MAIN_GPIO(AC, 7) GPIO_ACTIVE_LOW>;
 		};
 
 		pcie@141a0000 { //C5  asm1806

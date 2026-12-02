@@ -525,25 +525,36 @@ static PyObject*
 get_tracepoint_field(struct pyrf_event *pevent, PyObject *attr_name)
 {
 	struct evsel *evsel = pevent->evsel;
-	struct tep_event *tp_format = evsel__tp_format(evsel);
 	struct tep_format_field *field;
+	PyObject *obj;
+	const char *str;
 
-	if (IS_ERR_OR_NULL(tp_format))
-		return NULL;
+	if (!evsel->tp_format) {
+		struct tep_event *tp_format;
 
-	PyObject *obj = PyObject_Str(attr_name);
+		tp_format = trace_event__tp_format_id(evsel->core.attr.config);
+		if (IS_ERR_OR_NULL(tp_format))
+			return NULL;
+
+		evsel->tp_format = tp_format;
+	}
+
+	obj = PyObject_Str(attr_name);
 	if (obj == NULL)
 		return NULL;
 
-	const char *str = PyUnicode_AsUTF8(obj);
+	str = PyUnicode_AsUTF8(obj);
 	if (str == NULL) {
 		Py_DECREF(obj);
 		return NULL;
 	}
 
-	field = tep_find_any_field(tp_format, str);
+	field = tep_find_any_field(evsel->tp_format, str);
 	Py_DECREF(obj);
-	return field ? tracepoint_field(pevent, field) : NULL;
+	if (!field)
+		return NULL;
+
+	return tracepoint_field(pevent, field);
 }
 #endif /* HAVE_LIBTRACEEVENT */
 

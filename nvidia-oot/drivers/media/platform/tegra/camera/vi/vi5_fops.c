@@ -1058,6 +1058,7 @@ static int vi5_channel_stop_streaming(struct vb2_queue *vq)
 	struct tegra_channel *chan = vb2_get_drv_priv(vq);
 	long err;
 	int vi_port = 0;
+
 	if (!chan->bypass)
 		vi5_channel_stop_kthreads(chan);
 

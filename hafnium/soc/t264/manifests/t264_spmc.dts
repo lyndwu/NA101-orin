@@ -1,0 +1,70 @@
+/*
+ * Copyright (c) 2024-2025, NVIDIA CORPORATION.  All rights reserved.
+ *
+ * SPDX-License-Identifier: BSD-3-Clause
+ */
+
+/dts-v1/;
+
+#include "t264-defs.dtsi"
+
+/ {
+
+	#size-cells = <2>;
+	#address-cells = <2>;
+
+	compatible = "arm,ffa-core-manifest-1.0";
+		attribute {
+		maj_ver = <1>;
+		min_ver = <1>;
+		spmc_id = <0x8000>;
+		exec_state = <0>;
+		binary_size = <409600>;
+		load_address = <0x0 0x88400000>;
+		entrypoint = <0x0 0x88400000>;
+	};
+
+	cpus {
+		#address-cells = <0x2>;
+		#size-cells = <0x0>;
+
+		/* List of CPUs across all sockets */
+		CPUS
+	};
+
+	memory@80000000 {
+		device_type = "ns-memory";
+		reg = <0x0000 0x80000000 0x80 0x0>,
+		      <0x0100 0x80000000 0x80 0x0>;
+	};
+
+	hypervisor {
+		compatible = "hafnium,hafnium";
+		logging-level = "info";
+                vm1 {
+                        uuid = <0xe0786148 0xe311f8e7 0x02005ebc 0x1bc5d5a5>;
+                        is_ffa_partition;
+                        debug_name = "optee";
+                        mem_size = <0x02000000>;
+                        load_address = <0x0 0x89c00000>;
+                        vcpu_count = <28>;
+                };
+		vm2 {
+			uuid = <0x8afb129b 0x64ca4760 0x8618c888 0x4caa6c4a>;
+			is_ffa_partition;
+			debug_name = "standalonemm";
+			mem_size = <0x800000>;
+			load_address = <0x0 0x8B000000>;
+			vcpu_count = <1>;
+			smc_whitelist = <0x80000002>;
+		};
+                vm3 {
+                        uuid = <0xb9fe4b1f 0x1edd480f 0x862c9c11 0x220314c9>;
+                        is_ffa_partition;
+                        debug_name = "mods";
+                        mem_size = <0x00100000>;
+                        load_address = <0x0 0x89a00000>;
+                        vcpu_count = <1>;
+                };
+	};
+};

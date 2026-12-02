@@ -276,6 +276,34 @@ static void tegra_channel_set_interlace_mode(struct tegra_channel *chan)
 	}
 }
 
+/*
+ * Orbbec GMSL SDK (ObV4lGmslDevicePort::handleSpecialResolution) crops Jetson
+ * frames assuming line stride is padded to 32px for 16-bit Depth/Color and
+ * 64px for 8-bit IR when width % 424 == 0 (e.g. 848→864 / 896). With
+ * TEGRA_STRIDE_ALIGNMENT==1 the default bpl equals width*bpp and that crop
+ * shears every line into Venetian-blind artifacts. Pad stride to match SDK.
+ */
+static u32 tegra_channel_orbbec_padded_bpl(u32 fourcc, u32 width, u32 bpl)
+{
+	u32 need = bpl;
+
+	switch (fourcc) {
+	case V4L2_PIX_FMT_Z16:
+	case V4L2_PIX_FMT_YUYV:
+	case V4L2_PIX_FMT_YVYU:
+	case V4L2_PIX_FMT_UYVY:
+	case V4L2_PIX_FMT_VYUY:
+		need = round_up(width, 32U) * 2U;
+		break;
+	case V4L2_PIX_FMT_GREY:
+		need = round_up(width, 64U);
+		break;
+	default:
+		break;
+	}
+	return need > bpl ? need : bpl;
+}
+
 static void tegra_channel_update_format(struct tegra_channel *chan,
 		u32 width, u32 height, u32 fourcc,
 		const struct tegra_frac *bpp,
@@ -310,6 +338,8 @@ static void tegra_channel_update_format(struct tegra_channel *chan,
 	chan->format.height = height;
 	chan->format.pixelformat = fourcc;
 	chan->format.bytesperline = preferred_stride ?: bytesperline;
+	chan->format.bytesperline = tegra_channel_orbbec_padded_bpl(
+		fourcc, width, chan->format.bytesperline);
 	chan->buffer_offset[0] = 0;
 	chan->interlace_bplfactor = 1;
 
@@ -321,6 +351,9 @@ static void tegra_channel_update_format(struct tegra_channel *chan,
 				&chan->format.width,
 				&chan->format.height,
 				&chan->format.bytesperline);
+
+	chan->format.bytesperline = tegra_channel_orbbec_padded_bpl(
+		fourcc, chan->format.width, chan->format.bytesperline);
 
 	/* Calculate the sizeimage per plane */
 	chan->format.sizeimage = get_aligned_buffer_size(chan,
@@ -348,7 +381,7 @@ static void tegra_channel_fmts_bitmap_init(struct tegra_channel *chan)
 	};
 
 	struct v4l2_subdev_pad_config pad_cfg;
-	struct v4l2_subdev_state cfg = {.pads = &pad_cfg};
+	struct v4l2_subdev_state cfg = {.pads = &pad_cfg, .sd = subdev};
 	bitmap_zero(chan->fmts_bitmap, MAX_FORMAT_NUM);
 
 	/*
@@ -964,6 +997,28 @@ int tegra_channel_write_blobs(struct tegra_channel *chan)
 }
 EXPORT_SYMBOL(tegra_channel_write_blobs);
 
+/* Any VC on a shared port. STREAMOFF retunes the one NVCSI clock and
+ * powers off the shared VI. Another VC on this port is still receiving,
+ * so leave that clock and power alone. The last stopper still tears down.
+ */
+static bool tegra_csi_sibling_streaming(struct tegra_channel *chan)
+{
+	struct tegra_channel *other;
+
+	if (chan->pg_mode || !chan->vi)
+		return false;
+
+	list_for_each_entry(other, &chan->vi->vi_chans, list) {
+		if (other == chan)
+			continue;
+		if (other->port[0] != chan->port[0])
+			continue;
+		if (atomic_read(&other->is_streaming))
+			return true;
+	}
+	return false;
+}
+
 int tegra_channel_set_stream(struct tegra_channel *chan, bool on)
 {
 	int num_sd;
@@ -1024,7 +1079,11 @@ int tegra_channel_set_stream(struct tegra_channel *chan, bool on)
 		}
 		spec_bar();
 
-		tegra_camera_update_clknbw(chan, false);
+		if (tegra_csi_sibling_streaming(chan))
+			dev_info(chan->vi->dev, "vc%u stop leaves nvcsi clock\n",
+				 chan->virtual_channel);
+		else
+			tegra_camera_update_clknbw(chan, false);
 	}
 
 	if (ret == 0)
@@ -1093,7 +1152,19 @@ static void tegra_channel_stop_streaming(struct vb2_queue *vq)
 
 	if (vi->fops) {
 		vi->fops->vi_stop_streaming(vq);
-		vi->fops->vi_power_off(chan);
+		if (tegra_csi_sibling_streaming(chan)) {
+			/*
+			 * Do not idle the shared VI/NVCSI. Drop the refcount so
+			 * the next STREAMON of this node powers it normally.
+			 */
+			if (atomic_read(&chan->power_on_refcnt) > 0)
+				atomic_dec(&chan->power_on_refcnt);
+			dev_info(&chan->video->dev,
+				 "vc%u stop leaves shared vi powered\n",
+				 chan->virtual_channel);
+		} else {
+			vi->fops->vi_power_off(chan);
+		}
 	}
 
 	/* Clean-up recorded videobuf2 queue initial timestamp */
@@ -1150,9 +1221,9 @@ tegra_channel_enum_framesizes(struct file *file, void *fh,
 {
 	struct tegra_channel *chan = video_drvdata(file);
 	struct v4l2_subdev *sd = chan->subdev_on_csi;
-	struct v4l2_subdev_frame_size_enum fse;
+	struct v4l2_subdev_frame_size_enum fse = {0};
 	struct v4l2_subdev_pad_config pad_cfg;
-	struct v4l2_subdev_state cfg = {.pads = &pad_cfg};
+	struct v4l2_subdev_state cfg = {.pads = &pad_cfg, .sd = sd};
 	int ret = 0;
 
 	/* Convert v4l2 pixel format (fourcc) into media bus format code */
@@ -1182,7 +1253,7 @@ tegra_channel_enum_frameintervals(struct file *file, void *fh,
 	struct v4l2_subdev *sd = chan->subdev_on_csi;
 	struct v4l2_subdev_frame_interval_enum fie;
 	struct v4l2_subdev_pad_config pad_cfg;
-	struct v4l2_subdev_state cfg = {.pads = &pad_cfg};
+	struct v4l2_subdev_state cfg = {.pads = &pad_cfg, .sd = sd};
 	int ret = 0;
 
 	/* Convert v4l2 pixel format (fourcc) into media bus format code */
@@ -1417,9 +1488,11 @@ int tegra_channel_s_ctrl(struct v4l2_ctrl *ctrl)
 	case TEGRA_CAMERA_CID_OVERRIDE_ENABLE:
 		{
 			struct v4l2_subdev *sd = chan->subdev_on_csi;
-			struct camera_common_data *s_data =
-				to_camera_common_data(sd->dev);
+			struct camera_common_data *s_data;
 
+			if (!sd || !sd->dev)
+				break;
+			s_data = to_camera_common_data(sd->dev);
 			if (!s_data)
 				break;
 			if ((ctrl->val < 0) || (ctrl->val >= ARRAY_SIZE(switch_ctrl_qmenu))) {
@@ -1440,6 +1513,8 @@ int tegra_channel_s_ctrl(struct v4l2_ctrl *ctrl)
 		}
 		break;
 	case TEGRA_CAMERA_CID_VI_HEIGHT_ALIGN:
+		if (!chan->fmtinfo)
+			return -EINVAL;
 		chan->height_align = ctrl->val;
 		tegra_channel_update_format(chan, chan->format.width,
 				chan->format.height,
@@ -1447,6 +1522,8 @@ int tegra_channel_s_ctrl(struct v4l2_ctrl *ctrl)
 				&chan->fmtinfo->bpp, 0);
 		break;
 	case TEGRA_CAMERA_CID_VI_SIZE_ALIGN:
+		if (!chan->fmtinfo)
+			return -EINVAL;
 		if ((ctrl->val < 0) || (ctrl->val >= ARRAY_SIZE(size_align_ctrl_qmenu))) {
 			dev_err(&chan->video->dev,
 				"%s: update size alignment failed due to an invalid value\n",
@@ -1463,6 +1540,8 @@ int tegra_channel_s_ctrl(struct v4l2_ctrl *ctrl)
 		chan->low_latency = ctrl->val;
 		break;
 	case TEGRA_CAMERA_CID_VI_PREFERRED_STRIDE:
+		if (!chan->fmtinfo)
+			return -EINVAL;
 		chan->preferred_stride = ctrl->val;
 		tegra_channel_update_format(chan, chan->format.width,
 				chan->format.height,
@@ -2204,10 +2283,10 @@ __tegra_channel_try_format(struct tegra_channel *chan,
 			struct v4l2_pix_format *pix)
 {
 	const struct tegra_video_format *vfmt;
-	struct v4l2_subdev_format fmt;
+	struct v4l2_subdev_format fmt = {0};
 	struct v4l2_subdev *sd = chan->subdev_on_csi;
 	struct v4l2_subdev_pad_config pad_cfg;
-	struct v4l2_subdev_state cfg = {.pads = &pad_cfg};
+	struct v4l2_subdev_state cfg = {.pads = &pad_cfg, .sd = sd};
 	int ret = 0;
 
 	/* Use the channel format if pixformat is not supported */
@@ -2221,6 +2300,7 @@ __tegra_channel_try_format(struct tegra_channel *chan,
 
 	fmt.which = V4L2_SUBDEV_FORMAT_TRY;
 	fmt.pad = 0;
+	/* fmt.stream must be 0: v4l2_subdev_call wrappers reject nonzero stream */
 	v4l2_fill_mbus_format(&fmt.format, pix, vfmt->code);
 
 	ret = v4l2_subdev_call(sd, pad, set_fmt, &cfg, &fmt);
@@ -2231,6 +2311,8 @@ __tegra_channel_try_format(struct tegra_channel *chan,
 
 	tegra_channel_fmt_align(chan, vfmt,
 				&pix->width, &pix->height, &pix->bytesperline);
+	pix->bytesperline = tegra_channel_orbbec_padded_bpl(
+		pix->pixelformat, pix->width, pix->bytesperline);
 	pix->sizeimage = get_aligned_buffer_size(chan,
 			pix->bytesperline, pix->height);
 	if (chan->fmtinfo->fourcc == V4L2_PIX_FMT_NV16) {
@@ -2258,10 +2340,10 @@ __tegra_channel_set_format(struct tegra_channel *chan,
 			struct v4l2_pix_format *pix)
 {
 	const struct tegra_video_format *vfmt;
-	struct v4l2_subdev_format fmt;
+	struct v4l2_subdev_format fmt = {0};
 	struct v4l2_subdev *sd = chan->subdev_on_csi;
 	struct v4l2_subdev_pad_config pad_cfg;
-	struct v4l2_subdev_state cfg = {.pads = &pad_cfg};
+	struct v4l2_subdev_state cfg = {.pads = &pad_cfg, .sd = sd};
 	int ret = 0;
 
 	vfmt = tegra_core_get_format_by_fourcc(chan, pix->pixelformat);

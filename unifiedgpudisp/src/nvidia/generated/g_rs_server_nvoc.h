@@ -16,7 +16,7 @@ extern "C" {
 #endif
 
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2015-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2015-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: MIT
  *
  * Permission is hereby granted, free of charge, to any person obtaining a
@@ -445,6 +445,15 @@ struct RsServer
      * there.
      */
     RsLockedClientList        lockedClientList;
+
+    /**
+     * When true, per-client lock allocation is skipped, and a single global client lock is used instead.
+     * Useful for saving memory on single-threaded configs.
+     */
+    NvBool                    bPerClientLockDisabled;
+    PORT_RWLOCK              *pGlobalClientLock;
+    NvU64                     globalClientLockOwnerTid;
+    NvU32                     globalClientLockDepth;
 };
 
 /**

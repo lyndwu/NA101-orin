@@ -1356,6 +1356,28 @@ EXPORT_SYMBOL_GPL(vi_capture_release);
  * @retval -EINVAL  Invalid message ID or response ID.
  * @retval (int)    Error codes from @ref vi_capture_ivc_send_control().
  */
+/* Every VC on one NVCSI stream shares that stream.
+ * PHY_STREAM_CLOSE from any of them tears the stream down.
+ * Skip it while another VC on this stream is still open.
+ * The last close still sends it.
+ */
+static bool nvcsi_stream_has_other_open(struct tegra_vi_channel *self,
+					 uint32_t stream_id)
+{
+	uint32_t vc;
+
+	if (stream_id >= MAX_NVCSI_STREAM_IDS)
+		return false;
+
+	for (vc = 0; vc < MAX_VIRTUAL_CHANNEL_PER_STREAM; vc++) {
+		struct tegra_vi_channel *other = channels[stream_id][vc];
+
+		if (other && other != self && other->is_stream_opened)
+			return true;
+	}
+	return false;
+}
+
 static int vi_capture_control_send_message(
 	struct tegra_vi_channel *chan,
 	struct CAPTURE_CONTROL_MSG *msg_cpy,
@@ -1397,6 +1419,15 @@ static int vi_capture_control_send_message(
 			dev_dbg(chan->dev,
 				"%s: NVCSI stream is already closed for this VI channel",
 				__func__);
+			return 0;
+		}
+		if (nvcsi_stream_has_other_open(chan,
+				msg_cpy->phy_stream_close_req.stream_id)) {
+			chan->is_stream_opened = false;
+			dev_info(chan->dev,
+				 "vc%u stop leaves nvcsi stream %u open\n",
+				 capture->virtual_channel_id,
+				 msg_cpy->phy_stream_close_req.stream_id);
 			return 0;
 		}
 		resp_id = CAPTURE_PHY_STREAM_CLOSE_RESP;

@@ -1,0 +1,191 @@
+/*
+ * Copyright (c) 2023-2025, NVIDIA Corporation. All rights reserved.
+ *
+ * SPDX-License-Identifier: BSD-3-Clause
+ */
+
+/dts-v1/;
+
+/ {
+	compatible = "nvidia,t264";
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	boot-params {
+		tzdram-base = <0xBAADBAAD 0xBAADBAAD>;
+		tzdram-size = <0x0 0x0>;
+		uart-id = <1>;
+		trng-pool-base = <0xBAADBAAD 0xBAADBAAD>;
+		trng-pool-entries = <0x0>;
+		boot-profiler-shmem-base = <0xBAADBAAD 0xBAADBAAD>;
+		logging-level = "error";
+		dram-ecc-staged-srubbing-enabled = "false";
+		mem-ctrl {
+                        gsc-config {
+                                gsc@1 {
+					/* skip node if 0 */
+					valid = <0>;
+					/* hw id */
+                                        gsc_id = <0>;
+					/* socket id */
+                                        socket_num = <0>;
+					/* bom, tom, mask */
+                                        mmcrab_regs = <0 0 0 0 0 0>;
+					/* bom_hi, bom, size_128 */
+                                        mc_base_regs = <0 0 0>;
+					/* cfg0, cfg1 */
+                                        mc_cfg_regs = <0 0>;
+					/* access0 ... access14 */
+                                        mc_access_regs = <0 0 0 0 0 0 0 0 0 0 0 0 0 0 0>;
+					/* force internal registers only for full gscs */
+                                        mc_force_internal_access_regs = <0 0 0 0 0 0 0 0 0 0 0 0 0 0 0>;
+                                };
+				gsc@2 {
+					/* skip node if 0 */
+					valid = <0>;
+					/* hw id */
+                                        gsc_id = <0>;
+					/* socket id */
+                                        socket_num = <0>;
+					/* bom, tom, mask */
+                                        mmcrab_regs = <0 0 0 0 0 0>;
+					/* bom_hi, bom, size_128 */
+                                        mc_base_regs = <0 0 0>;
+					/* cfg0, cfg1 */
+                                        mc_cfg_regs = <0 0>;
+					/* access0 ... access14 */
+                                        mc_access_regs = <0 0 0 0 0 0 0 0 0 0 0 0 0 0 0>;
+					/* force internal registers only for full gscs */
+                                        mc_force_internal_access_regs = <0 0 0 0 0 0 0 0 0 0 0 0 0 0 0>;
+                                };
+				gsc@3 {
+					/* skip node if 0 */
+					valid = <0>;
+					/* hw id */
+                                        gsc_id = <0>;
+					/* socket id */
+                                        socket_num = <0>;
+					/* bom, tom, mask */
+                                        mmcrab_regs = <0 0 0 0 0 0>;
+					/* bom_hi, bom, size_128 */
+                                        mc_base_regs = <0 0 0>;
+					/* cfg0, cfg1 */
+                                        mc_cfg_regs = <0 0>;
+					/* access0 ... access14 */
+                                        mc_access_regs = <0 0 0 0 0 0 0 0 0 0 0 0 0 0 0>;
+					/* force internal registers only for full gscs */
+                                        mc_force_internal_access_regs = <0 0 0 0 0 0 0 0 0 0 0 0 0 0 0>;
+                                };
+				gsc@4 {
+					/* skip node if 0 */
+					valid = <0>;
+					/* hw id */
+                                        gsc_id = <0>;
+					/* socket id */
+                                        socket_num = <0>;
+					/* bom, tom, mask */
+                                        mmcrab_regs = <0 0 0 0 0 0>;
+					/* bom_hi, bom, size_128 */
+                                        mc_base_regs = <0 0 0>;
+					/* cfg0, cfg1 */
+                                        mc_cfg_regs = <0 0>;
+					/* access0 ... access14 */
+                                        mc_access_regs = <0 0 0 0 0 0 0 0 0 0 0 0 0 0 0>;
+					/* force internal registers only for full gscs */
+                                        mc_force_internal_access_regs = <0 0 0 0 0 0 0 0 0 0 0 0 0 0 0>;
+                                };
+				gsc@5 {
+					/* skip node if 0 */
+					valid = <0>;
+					/* hw id */
+                                        gsc_id = <0>;
+					/* socket id */
+                                        socket_num = <0>;
+					/* bom, tom, mask */
+                                        mmcrab_regs = <0 0 0 0 0 0>;
+					/* bom_hi, bom, size_128 */
+                                        mc_base_regs = <0 0 0>;
+					/* cfg0, cfg1 */
+                                        mc_cfg_regs = <0 0>;
+					/* access0 ... access14 */
+                                        mc_access_regs = <0 0 0 0 0 0 0 0 0 0 0 0 0 0 0>;
+					/* force internal registers only for full gscs */
+                                        mc_force_internal_access_regs = <0 0 0 0 0 0 0 0 0 0 0 0 0 0 0>;
+                                };
+				gsc@6 {
+					/* skip node if 0 */
+					valid = <0>;
+					/* hw id */
+                                        gsc_id = <0>;
+					/* socket id */
+                                        socket_num = <0>;
+					/* bom, tom, mask */
+                                        mmcrab_regs = <0 0 0 0 0 0>;
+					/* bom_hi, bom, size_128 */
+                                        mc_base_regs = <0 0 0>;
+					/* cfg0, cfg1 */
+                                        mc_cfg_regs = <0 0>;
+					/* access0 ... access14 */
+                                        mc_access_regs = <0 0 0 0 0 0 0 0 0 0 0 0 0 0 0>;
+					/* force internal registers only for full gscs */
+                                        mc_force_internal_access_regs = <0 0 0 0 0 0 0 0 0 0 0 0 0 0 0>;
+                                };
+				gsc@7 {
+					/* skip node if 0 */
+					valid = <0>;
+					/* hw id */
+                                        gsc_id = <0>;
+					/* socket id */
+                                        socket_num = <0>;
+					/* bom, tom, mask */
+                                        mmcrab_regs = <0 0 0 0 0 0>;
+					/* bom_hi, bom, size_128 */
+                                        mc_base_regs = <0 0 0>;
+					/* cfg0, cfg1 */
+                                        mc_cfg_regs = <0 0>;
+					/* access0 ... access14 */
+                                        mc_access_regs = <0 0 0 0 0 0 0 0 0 0 0 0 0 0 0>;
+					/* force internal registers only for full gscs */
+                                        mc_force_internal_access_regs = <0 0 0 0 0 0 0 0 0 0 0 0 0 0 0>;
+                                };
+				gsc@8 {
+					/* skip node if 0 */
+					valid = <0>;
+					/* hw id */
+                                        gsc_id = <0>;
+					/* socket id */
+                                        socket_num = <0>;
+					/* bom, tom, mask */
+                                        mmcrab_regs = <0 0 0 0 0 0>;
+					/* bom_hi, bom, size_128 */
+                                        mc_base_regs = <0 0 0>;
+					/* cfg0, cfg1 */
+                                        mc_cfg_regs = <0 0>;
+					/* access0 ... access14 */
+                                        mc_access_regs = <0 0 0 0 0 0 0 0 0 0 0 0 0 0 0>;
+					/* force internal registers only for full gscs */
+                                        mc_force_internal_access_regs = <0 0 0 0 0 0 0 0 0 0 0 0 0 0 0>;
+                                };
+                        };
+		};
+		die@0 {
+			tid-table-addr = <0xBAADBAAD 0xBAADBAAD>;
+		};
+		die@1 {
+			tid-table-addr = <0xBAADBAAD 0xBAADBAAD>;
+		};
+		rist {
+			use_engg_key = <0>;
+			bca_disable = <0>;
+			intr_mask = <0>;
+			odc_err_mask_enb = <0>;
+			ecc_err_mask_enb = <0>;
+			bresp_err_mask_enb = <0>;
+			rresp_err_mask_enb = <0>;
+			dma_ft_err_mask_enb = <0>;
+			plm3_timer_stop = <0>;
+			results_wb_enb = <0>;
+			allow_clk_switch = <1>;
+		};
+	};
+};

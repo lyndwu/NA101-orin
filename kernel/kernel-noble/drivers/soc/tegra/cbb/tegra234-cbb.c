@@ -12,6 +12,7 @@
 #include <linux/acpi.h>
 #include <linux/clk.h>
 #include <linux/cpufeature.h>
+#include <linux/cpuhotplug.h>
 #include <linux/debugfs.h>
 #include <linux/module.h>
 #include <linux/of.h>
@@ -82,6 +83,15 @@ enum tegra234_cbb_fabric_ids {
 	T234_BPMP_FABRIC_ID,
 	T234_FSI_FABRIC_ID,
 	T234_MAX_FABRIC_ID,
+};
+
+enum tegra238_cbb_fabric_ids {
+	T238_CBB_FABRIC_ID  = 0,
+	T238_AON_FABRIC_ID  = 4,
+	T238_PSC_FABRIC_ID  = 5,
+	T238_BPMP_FABRIC_ID = 6,
+	T238_APE_FABRIC_ID  = 7,
+	T238_MAX_FABRIC_ID,
 };
 
 enum tegra264_cbb_fabric_ids {
@@ -159,6 +169,9 @@ struct tegra234_cbb {
 	u32 mn_attr1;
 	u32 mn_attr2;
 	u32 mn_user_bits;
+
+	int numa_node;
+	struct hlist_node cpuhp_node;
 };
 
 static inline struct tegra234_cbb *to_tegra234_cbb(struct tegra_cbb *cbb)
@@ -206,6 +219,8 @@ tegra234_cbb_write_access_allowed(struct platform_device *pdev, struct tegra234_
 
 	return false;
 }
+
+static int tegra234_cbb_hp_state;
 
 static void tegra234_cbb_fault_enable(struct tegra_cbb *cbb)
 {
@@ -301,11 +316,36 @@ static void tegra234_cbb_lookup_apbslv(struct seq_file *file, const char *slave,
 	}
 }
 
+static struct tegra234_cbb *tegra234_cbb_get_fabric(u8 fab_id)
+{
+	struct tegra_cbb *entry;
+
+	list_for_each_entry(entry, &cbb_list, node) {
+		struct tegra234_cbb *priv = to_tegra234_cbb(entry);
+
+		if (priv->fabric->fab_id == fab_id)
+			return priv;
+	}
+
+	return NULL;
+}
+
 static void tegra234_sw_lookup_slave_timeout(struct seq_file *file, struct tegra234_cbb *cbb,
 					     u8 slave_id, u8 fab_id)
 {
 	const struct tegra234_slave_lookup *map = cbb->fabric->fab_list[fab_id].slave_map;
+	struct tegra234_cbb *target_cbb = NULL;
 	void __iomem *addr;
+
+	if (fab_id == cbb->fabric->fab_id)
+		target_cbb = cbb;
+	else
+		target_cbb = tegra234_cbb_get_fabric(fab_id);
+
+	if (!target_cbb) {
+		dev_err(cbb->base.dev, "could not find fabric for fab_id:%d\n", fab_id);
+		return;
+	}
 
 	if (slave_id >= cbb->fabric->fab_list[fab_id].max_slaves) {
 		tegra_cbb_print_err(file, "\t  Invalid slave_id:%d\n", slave_id);
@@ -329,7 +369,7 @@ static void tegra234_sw_lookup_slave_timeout(struct seq_file *file, struct tegra
 	 *	e) Goto step-a till all bits are set.
 	 */
 
-	addr = cbb->regs + map[slave_id].offset;
+	addr = target_cbb->regs + map[slave_id].offset;
 
 	if (strstr(map[slave_id].name, "AXI2APB")) {
 		addr += APB_BLOCK_TMO_STATUS_0;
@@ -656,8 +696,14 @@ static int tegra234_cbb_interrupt_enable(struct tegra_cbb *cbb)
 	struct tegra234_cbb *priv = to_tegra234_cbb(cbb);
 
 	if (priv->sec_irq) {
-		int err = devm_request_irq(cbb->dev, priv->sec_irq, tegra234_cbb_isr, 0,
-					   dev_name(cbb->dev), priv);
+		unsigned long irqflags = 0;
+		int err = 0;
+
+		if (num_possible_nodes() > 1)
+			irqflags = IRQF_NOBALANCING;
+
+		err = devm_request_irq(cbb->dev, priv->sec_irq, tegra234_cbb_isr,
+				       irqflags, dev_name(cbb->dev), priv);
 		if (err) {
 			dev_err(cbb->dev, "failed to register interrupt %u: %d\n", priv->sec_irq,
 				err);
@@ -920,11 +966,118 @@ static const struct tegra234_fabric_lookup tegra234_cbb_fab_list[] = {
 	[T234_DCE_FABRIC_ID] = { "dce-fabric", true,
 				 tegra234_common_slave_map, ARRAY_SIZE(tegra234_common_slave_map) },
 	[T234_AON_FABRIC_ID] = { "aon-fabric", true,
-				 tegra234_aon_slave_map, ARRAY_SIZE(tegra234_bpmp_slave_map) },
+				 tegra234_aon_slave_map, ARRAY_SIZE(tegra234_aon_slave_map) },
 	[T234_PSC_FABRIC_ID] = { "psc-fabric" },
 	[T234_BPMP_FABRIC_ID]= { "bpmp-fabric", true,
 				 tegra234_bpmp_slave_map, ARRAY_SIZE(tegra234_bpmp_slave_map) },
 	[T234_FSI_FABRIC_ID] = { "fsi-fabric" },
+};
+
+static const struct tegra234_fabric_lookup tegra238_cbb_fab_list[];
+
+static struct tegra234_cbb_fabric tegra238_aon_fabric = {
+	.fab_id = T238_AON_FABRIC_ID,
+	.fab_list = tegra238_cbb_fab_list,
+	.master_id = tegra234_master_id,
+	.errors = tegra234_cbb_errors,
+	.max_errors = ARRAY_SIZE(tegra234_cbb_errors),
+	.err_intr_enbl = 0x7,
+	.err_status_clr = 0x3f,
+	.notifier_offset = 0x17000,
+	.firewall_base = 0x30000,
+	.firewall_ctl = 0x8f0,
+	.firewall_wr_ctl = 0x8e8,
+};
+
+static const struct tegra234_slave_lookup tegra238_ape_slave_map[] = {
+	{ "AXI2APB", 0x00000 },
+	{ "AGIC",    0x15000 },
+	{ "AMC",     0x16000 },
+	{ "AST0",    0x17000 },
+	{ "AST1",    0x18000 },
+	{ "AST2",    0x19000 },
+	{ "CBB",     0x1A000 },
+};
+
+static struct tegra234_cbb_fabric tegra238_ape_fabric = {
+	.fab_id = T238_APE_FABRIC_ID,
+	.fab_list = tegra238_cbb_fab_list,
+	.master_id = tegra234_master_id,
+	.errors = tegra234_cbb_errors,
+	.max_errors = ARRAY_SIZE(tegra234_cbb_errors),
+	.err_intr_enbl = 0xf,
+	.err_status_clr = 0x3f,
+	.notifier_offset = 0x1E000,
+	.firewall_base = 0x30000,
+	.firewall_ctl = 0xad0,
+	.firewall_wr_ctl = 0xac8,
+};
+
+static struct tegra234_cbb_fabric tegra238_bpmp_fabric = {
+	.fab_id = T238_BPMP_FABRIC_ID,
+	.fab_list = tegra238_cbb_fab_list,
+	.master_id = tegra234_master_id,
+	.errors = tegra234_cbb_errors,
+	.max_errors = ARRAY_SIZE(tegra234_cbb_errors),
+	.err_intr_enbl = 0xf,
+	.err_status_clr = 0x3f,
+	.notifier_offset = 0x19000,
+	.firewall_base = 0x30000,
+	.firewall_ctl = 0x8f0,
+	.firewall_wr_ctl = 0x8e8,
+};
+
+static const struct tegra234_slave_lookup tegra238_cbb_slave_map[] = {
+	{ "AON",         0x40000 },
+	{ "APE",         0x50000 },
+	{ "BPMP",        0x41000 },
+	{ "HOST1X",      0x43000 },
+	{ "STM",         0x44000 },
+	{ "CBB_CENTRAL", 0x00000 },
+	{ "PCIE_C0",     0x51000 },
+	{ "PCIE_C1",     0x47000 },
+	{ "PCIE_C2",     0x48000 },
+	{ "PCIE_C3",     0x49000 },
+	{ "GPU",         0x4C000 },
+	{ "SMMU0",       0x4D000 },
+	{ "SMMU1",       0x4E000 },
+	{ "SMMU2",       0x4F000 },
+	{ "PSC",         0x52000 },
+	{ "AXI2APB_1",   0x70000 },
+	{ "AXI2APB_12",  0x73000 },
+	{ "AXI2APB_13",  0x74000 },
+	{ "AXI2APB_15",  0x76000 },
+	{ "AXI2APB_16",  0x77000 },
+	{ "AXI2APB_18",  0x79000 },
+	{ "AXI2APB_19",  0x7A000 },
+	{ "AXI2APB_2",   0x7B000 },
+	{ "AXI2APB_23",  0x7F000 },
+	{ "AXI2APB_25",  0x80000 },
+	{ "AXI2APB_26",  0x81000 },
+	{ "AXI2APB_27",  0x82000 },
+	{ "AXI2APB_28",  0x83000 },
+	{ "AXI2APB_32",  0x87000 },
+	{ "AXI2APB_33",  0x88000 },
+	{ "AXI2APB_4",   0x8B000 },
+	{ "AXI2APB_5",   0x8C000 },
+	{ "AXI2APB_6",   0x93000 },
+	{ "AXI2APB_9",   0x90000 },
+	{ "AXI2APB_3",   0x91000 },
+};
+
+static struct tegra234_cbb_fabric tegra238_cbb_fabric = {
+	.fab_id = T238_CBB_FABRIC_ID,
+	.fab_list = tegra238_cbb_fab_list,
+	.master_id = tegra234_master_id,
+	.errors = tegra234_cbb_errors,
+	.max_errors = ARRAY_SIZE(tegra234_cbb_errors),
+	.err_intr_enbl = 0x3f,
+	.err_status_clr = 0x3f,
+	.notifier_offset = 0x60000,
+	.off_mask_erd = 0x3d004,
+	.firewall_base = 0x10000,
+	.firewall_ctl = 0x2230,
+	.firewall_wr_ctl = 0x2228,
 };
 
 static const char * const tegra241_master_id[] = {
@@ -942,6 +1095,18 @@ static const char * const tegra241_master_id[] = {
 	[0xb] = "GPU",
 	[0xc] = "PEATRANS",
 	[0xd ... 0x3f] = "RSVD"
+};
+
+static const struct tegra234_fabric_lookup tegra238_cbb_fab_list[] = {
+	[T238_CBB_FABRIC_ID] = { "cbb-fabric", true,
+				 tegra238_cbb_slave_map, ARRAY_SIZE(tegra238_cbb_slave_map) },
+	[T238_AON_FABRIC_ID] = { "aon-fabric", true,
+				 tegra234_aon_slave_map, ARRAY_SIZE(tegra234_aon_slave_map) },
+	[T238_PSC_FABRIC_ID] = { "psc-fabric" },
+	[T238_BPMP_FABRIC_ID]= { "bpmp-fabric", true,
+				 tegra234_bpmp_slave_map, ARRAY_SIZE(tegra234_bpmp_slave_map) },
+	[T238_APE_FABRIC_ID]= { "ape-fabric", true,
+				 tegra238_ape_slave_map, ARRAY_SIZE(tegra238_ape_slave_map) },
 };
 
 static const struct tegra234_fabric_lookup tegra241_cbb_fab_list[];
@@ -1143,7 +1308,7 @@ static const struct tegra234_fabric_lookup tegra241_cbb_fab_list[] = {
 	[T234_CBB_FABRIC_ID] = { "cbb-fabric", true,
 				 tegra241_cbb_slave_map, ARRAY_SIZE(tegra241_cbb_slave_map) },
 	[T234_BPMP_FABRIC_ID]= { "bpmp-fabric", true,
-				 tegra241_bpmp_slave_map, ARRAY_SIZE(tegra241_cbb_slave_map) },
+				 tegra241_bpmp_slave_map, ARRAY_SIZE(tegra241_bpmp_slave_map) },
 };
 
 static const char * const tegra264_master_id[] = {
@@ -1387,6 +1552,10 @@ static const struct of_device_id tegra234_cbb_dt_ids[] = {
 	{ .compatible = "nvidia,tegra234-dce-fabric", .data = &tegra234_dce_fabric },
 	{ .compatible = "nvidia,tegra234-rce-fabric", .data = &tegra234_rce_fabric },
 	{ .compatible = "nvidia,tegra234-sce-fabric", .data = &tegra234_sce_fabric },
+	{ .compatible = "nvidia,tegra238-aon-fabric", .data = &tegra238_aon_fabric },
+	{ .compatible = "nvidia,tegra238-bpmp-fabric", .data = &tegra238_bpmp_fabric },
+	{ .compatible = "nvidia,tegra238-cbb-fabric", .data = &tegra238_cbb_fabric },
+	{ .compatible = "nvidia,tegra238-ape-fabric", .data = &tegra238_ape_fabric },
 	{ .compatible = "nvidia,tegra264-sys-cbb-fabric", .data = &tegra264_sys_cbb_fabric },
 	{ .compatible = "nvidia,tegra264-top0-cbb-fabric", .data = &tegra264_top0_cbb_fabric },
 	{ .compatible = "nvidia,tegra264-uphy0-cbb-fabric", .data = &tegra264_uphy0_cbb_fabric },
@@ -1420,8 +1589,10 @@ tegra234_cbb_fabric *tegra234_cbb_acpi_get_fabric(struct device *dev)
 	}
 
 	for (entry = tegra234_cbb_acpi_uids; entry->hid; entry++) {
-		if (acpi_dev_hid_uid_match(adev, entry->hid, entry->uid))
+		if (acpi_dev_hid_uid_match(adev, entry->hid, entry->uid)) {
+			set_dev_node(dev, acpi_get_node(ACPI_HANDLE(dev)));
 			return entry->fabric;
+		}
 	}
 
 	return NULL;
@@ -1433,6 +1604,49 @@ static const struct acpi_device_id tegra241_cbb_acpi_ids[] = {
 	{ },
 };
 MODULE_DEVICE_TABLE(acpi, tegra241_cbb_acpi_ids);
+
+static int tegra234_cbb_online_cpu(unsigned int cpu, struct hlist_node *cpuhp_node)
+{
+	struct tegra234_cbb *cbb;
+	struct cpumask mask;
+
+	cbb = hlist_entry_safe(cpuhp_node, struct tegra234_cbb, cpuhp_node);
+
+	if (num_possible_nodes() > 1 && cbb->numa_node == cpu_to_node(cpu)) {
+		cpumask_clear(&mask);
+		cpumask_and(&mask, cpumask_of_node(cbb->numa_node), cpu_online_mask);
+
+		irq_set_affinity(cbb->sec_irq, &mask);
+
+		pr_debug("%s, cpu:%d, fab:%s, numa_node:0x%x, cpu_to_node:%d, mask:%*pbl\n",
+			 __func__, cpu, cbb->fabric->fab_list[cbb->fabric->fab_id].name,
+			 cbb->numa_node, cpu_to_node(cpu), cpumask_pr_args(&mask));
+	}
+
+	return 0;
+}
+
+static int tegra234_cbb_offline_cpu(unsigned int cpu, struct hlist_node *cpuhp_node)
+{
+	struct tegra234_cbb *cbb;
+	struct cpumask mask;
+
+	cbb = hlist_entry_safe(cpuhp_node, struct tegra234_cbb, cpuhp_node);
+
+	if (num_possible_nodes() > 1 && cbb->numa_node == cpu_to_node(cpu)) {
+		cpumask_clear(&mask);
+		cpumask_and(&mask, cpumask_of_node(cbb->numa_node), cpu_online_mask);
+		cpumask_andnot(&mask, &mask, cpumask_of(cpu));
+
+		irq_set_affinity(cbb->sec_irq, &mask);
+
+		pr_debug("%s, cpu:%d, fab:%s, numa_node:0x%x, cpu_to_node:%d, mask:%*pbl\n",
+				__func__, cpu, cbb->fabric->fab_list[cbb->fabric->fab_id].name,
+				cbb->numa_node, cpu_to_node(cpu), cpumask_pr_args(&mask));
+	}
+
+	return 0;
+}
 
 static int tegra234_cbb_probe(struct platform_device *pdev)
 {
@@ -1481,15 +1695,33 @@ static int tegra234_cbb_probe(struct platform_device *pdev)
 		return 0;
 	}
 
-	spin_lock_irqsave(&cbb_lock, flags);
-	list_add(&cbb->base.node, &cbb_list);
-	spin_unlock_irqrestore(&cbb_lock, flags);
-
 	/* set ERD bit to mask SError and generate interrupt to report error */
 	if (cbb->fabric->off_mask_erd)
 		tegra234_cbb_mask_serror(cbb);
 
-	return tegra_cbb_register(&cbb->base);
+	cbb->numa_node = dev_to_node(&pdev->dev);
+	if (cbb->numa_node != NUMA_NO_NODE && num_possible_nodes() > 1) {
+		dev_dbg(&pdev->dev, "fabric:%s, cbb->numa_node:0x%x\n",
+			cbb->fabric->fab_list[cbb->fabric->fab_id].name, cbb->numa_node);
+
+		err = cpuhp_state_add_instance(tegra234_cbb_hp_state, &cbb->cpuhp_node);
+		if (err)
+			return err;
+	}
+
+	err = tegra_cbb_register(&cbb->base);
+	if (err)
+		goto remove_hp_inst;
+
+	spin_lock_irqsave(&cbb_lock, flags);
+	list_add(&cbb->base.node, &cbb_list);
+	spin_unlock_irqrestore(&cbb_lock, flags);
+
+remove_hp_inst:
+	if (err && (tegra234_cbb_hp_state > 0))
+		cpuhp_state_remove_instance_nocalls(tegra234_cbb_hp_state, &cbb->cpuhp_node);
+
+	return err;
 }
 
 static int __maybe_unused tegra234_cbb_resume_noirq(struct device *dev)
@@ -1523,12 +1755,30 @@ static struct platform_driver tegra234_cbb_driver = {
 
 static int __init tegra234_cbb_init(void)
 {
-	return platform_driver_register(&tegra234_cbb_driver);
+	int ret;
+
+	if (num_possible_nodes() > 1) {
+		ret = cpuhp_setup_state_multi(CPUHP_AP_ONLINE_DYN, "tegra234_cbb:online",
+					      tegra234_cbb_online_cpu, tegra234_cbb_offline_cpu);
+		if (ret < 0)
+			return ret;
+
+		tegra234_cbb_hp_state = ret;
+	}
+
+	ret = platform_driver_register(&tegra234_cbb_driver);
+	if (ret && (tegra234_cbb_hp_state > 0))
+		cpuhp_remove_multi_state(tegra234_cbb_hp_state);
+
+	return ret;
+
 }
 pure_initcall(tegra234_cbb_init);
 
 static void __exit tegra234_cbb_exit(void)
 {
+	if (tegra234_cbb_hp_state > 0)
+		cpuhp_remove_multi_state(tegra234_cbb_hp_state);
 	platform_driver_unregister(&tegra234_cbb_driver);
 }
 module_exit(tegra234_cbb_exit);

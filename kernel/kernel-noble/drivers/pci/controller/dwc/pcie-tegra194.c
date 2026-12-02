@@ -425,9 +425,6 @@ struct tegra_pcie_dw {
 	struct gpio_desc *pex_refclk_sel_gpiod;
 	struct gpio_desc *pex_prsnt_gpiod;
 	struct gpio_desc *pex_wake_gpiod;
-	struct gpio_desc *pex_sub_device_rst_gpiod;
-	struct gpio_desc *pex_sub_device_second_rst_gpiod;
-
 	unsigned int pex_wake_irq;
 	unsigned int pex_rst_irq;
 	unsigned int prsnt_irq;
@@ -1709,34 +1706,7 @@ static int tegra_pcie_dw_parse_dt(struct tegra_pcie_dw *pcie)
 
 		dev_dbg(pcie->dev, "Failed to get PCIe PRSNT GPIO: %d\n", err);
 	}
-	pcie->pex_sub_device_rst_gpiod = devm_gpiod_get_optional(pcie->dev, "nvidia,sub-rst", GPIOD_OUT_LOW);
-	if (IS_ERR(pcie->pex_sub_device_rst_gpiod)) {
-		int err = PTR_ERR(pcie->pex_sub_device_rst_gpiod);
-		dev_info(pcie->dev, "PCIe pex_sub_device_rst_gpiod err=%d\n", err);
-		if (err == -EPROBE_DEFER) {
-			return err;
-		}
 
-		dev_info(pcie->dev, "Not found PCIe sub devices reset GPIO: %d, ignore\n", err);
-		pcie->pex_sub_device_rst_gpiod = NULL;
-	}
-	pcie->pex_sub_device_second_rst_gpiod = devm_gpiod_get_optional(pcie->dev, "nvidia,sub-brst", GPIOD_OUT_LOW);
-	if (IS_ERR(pcie->pex_sub_device_second_rst_gpiod)) {
-		int err = PTR_ERR(pcie->pex_sub_device_second_rst_gpiod);
-		dev_info(pcie->dev, "PCIe pex_sub_device_second_rst_gpiod err=%d\n", err);
-		if (err == -EPROBE_DEFER) {
-			return err;
-		}
-
-		dev_info(pcie->dev, "Not found PCIe sub devices second reset GPIO: %d, ignore\n", err);
-		pcie->pex_sub_device_second_rst_gpiod = NULL;
-	}
-	if (pcie->pex_sub_device_rst_gpiod && ! IS_ERR(pcie->pex_sub_device_rst_gpiod)) {
-		dev_info(pcie->dev, "pex_sub_device_rst_gpiod get ready\n");
-	}
-	if (pcie->pex_sub_device_second_rst_gpiod && ! IS_ERR(pcie->pex_sub_device_second_rst_gpiod)) {
-		dev_info(pcie->dev, "pex_sub_device_second_rst_gpiod get ready\n");
-	}
 	if (pcie->of_data->mode == DW_PCIE_RC_TYPE)
 		return 0;
 
@@ -2795,15 +2765,6 @@ static int tegra_pcie_dw_probe(struct platform_device *pdev)
 		return ret;
 	}
 
-	if (pcie->pex_sub_device_rst_gpiod && ! IS_ERR(pcie->pex_sub_device_rst_gpiod)) {
-		gpiod_set_value_cansleep(pcie->pex_sub_device_rst_gpiod, 1);
-		dev_info(dev, "pex_sub_device_rst_gpiod set enable\n");
-	}
-	if (pcie->pex_sub_device_second_rst_gpiod && ! IS_ERR(pcie->pex_sub_device_second_rst_gpiod)) {
-		gpiod_set_value_cansleep(pcie->pex_sub_device_second_rst_gpiod, 1);
-		dev_info(dev, "pex_sub_device_second_rst_gpiod set enable\n");
-	}
-
 	ret = tegra_pcie_get_slot_regulators(pcie);
 	if (ret < 0) {
 		const char *level = KERN_ERR;
@@ -3067,14 +3028,13 @@ static int tegra_pcie_dw_suspend_late(struct device *dev)
 	u32 val;
 
 	if (pcie->of_data->mode == DW_PCIE_EP_TYPE) {
-		disable_irq(pcie->pex_rst_irq);
-
 		if (pcie->ep_state == EP_STATE_ENABLED) {
 			dev_err(dev, "Tegra PCIe is in EP mode, suspend not allowed");
 			return -EPERM;
-		} else {
-			return 0;
 		}
+
+		disable_irq(pcie->pex_rst_irq);
+		return 0;
 	}
 
 	if (!pcie->link_state)

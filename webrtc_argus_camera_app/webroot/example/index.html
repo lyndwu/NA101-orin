@@ -1,0 +1,84 @@
+<!--
+SPDX-FileCopyrightText: Copyright (c) 2024 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: MIT
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+-->
+
+<!DOCTYPE html>
+<html>
+    <head>
+        <title>WebRTC example</title>
+        <link rel="shortcut icon" href="#">
+        <link rel="stylesheet" type="text/css" href="css/styles.css" />
+        <link rel="stylesheet" type="text/css" href="css/modal.css" />
+        <link rel="stylesheet" type="text/css" href="css/toast.css" />
+        <script type="text/javascript" src="js/modal.js"></script>
+        <script type="text/javascript" src="js/utility.js"></script>
+        <script type="text/javascript" src="js/webrtc.js"></script>
+    </head>
+    <body>
+        <div id="wrapper">
+            <div id="simpleToast">
+            </div>
+            <div id="headerwrap">
+                <div id="header">
+                    <p>WebRTC Argus example application</p>
+                </div>
+            </div>
+            <div id="contentliquid">
+                <div id="contentwrap">
+                    <div id="content">
+                        <!-- The Modal -->
+                        <div id="myModal" class="modal">
+                            <!-- Modal content -->
+                            <div class="modal-content">
+                                <span class="close" onclick="onCloseModal()">&times</span>
+                                <p>Authenticate camera</p>
+                                1. Username <input type="text" class="input-style" id="username" name="username"><br/>
+                                2. Password <input type="password" class="input-style" id="password" name="password"><br/>
+                                <button onclick="onAuthenticate()">Submit</button>
+                            </div>
+                        </div>
+                        <div id="userinput">
+                            <select class="select-style" id="selectCamera" onchange="checkCameraAuth()">
+                                <option>Select a camera</option>
+                            </select>
+                            <img src="res/lock.png" alt="lock" id="lockIcon" height="20px" onclick="onLockIconClick()">
+                            <br/>
+                        </div>
+                        <button class="start-button" id="startButton" onClick="beginConnection()">Start</button>
+                        <button class="stop-button" id="stopButton" disabled onClick="stopConnection()">Stop</button>
+                        WebRTC Stream
+                        <div id="videoContainer">
+                            <div id="loadingIcon">
+                                <img src="res/loading.gif" alt="loading" width="50" height="50">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div id="footerwrap">
+                <div id="footer">
+                    <p>Application version 1.0</p>
+                </div>
+            </div>
+        </div>
+    </body>
+</html>

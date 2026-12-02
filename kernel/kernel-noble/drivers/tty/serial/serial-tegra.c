@@ -4,7 +4,7 @@
  *
  * High-speed serial driver for NVIDIA Tegra SoCs
  *
- * Copyright (c) 2012-2019, NVIDIA CORPORATION.  All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2012-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  *
  * Author: Laxman Dewangan <ldewangan@nvidia.com>
  */
@@ -133,8 +133,6 @@ struct tegra_uart_port {
 	dma_addr_t				tx_dma_buf_phys;
 	unsigned char				*rx_dma_buf_virt;
 	unsigned char				*tx_dma_buf_virt;
-	struct dma_async_tx_descriptor		*tx_dma_desc;
-	struct dma_async_tx_descriptor		*rx_dma_desc;
 	dma_cookie_t				tx_cookie;
 	dma_cookie_t				rx_cookie;
 	unsigned int				tx_bytes_requested;
@@ -521,7 +519,6 @@ static void tegra_uart_tx_dma_complete(void *args)
 
 	dmaengine_tx_status(tup->tx_dma_chan, tup->tx_cookie, &state);
 	count = tup->tx_bytes_requested - state.residue;
-	async_tx_ack(tup->tx_dma_desc);
 	uart_port_lock_irqsave(&tup->uport, &flags);
 	uart_xmit_advance(&tup->uport, count);
 	tup->tx_in_progress = 0;
@@ -535,6 +532,7 @@ static int tegra_uart_start_tx_dma(struct tegra_uart_port *tup,
 		unsigned long count)
 {
 	struct circ_buf *xmit = &tup->uport.state->xmit;
+	struct dma_async_tx_descriptor *desc;
 	dma_addr_t tx_phys_addr;
 
 	tup->tx_bytes = count & ~(0xF);
@@ -543,19 +541,19 @@ static int tegra_uart_start_tx_dma(struct tegra_uart_port *tup,
 	dma_sync_single_for_device(tup->uport.dev, tx_phys_addr,
 				   tup->tx_bytes, DMA_TO_DEVICE);
 
-	tup->tx_dma_desc = dmaengine_prep_slave_single(tup->tx_dma_chan,
-				tx_phys_addr, tup->tx_bytes, DMA_MEM_TO_DEV,
-				DMA_PREP_INTERRUPT);
-	if (!tup->tx_dma_desc) {
+	desc = dmaengine_prep_slave_single(tup->tx_dma_chan, tx_phys_addr,
+					   tup->tx_bytes, DMA_MEM_TO_DEV,
+					   DMA_PREP_INTERRUPT | DMA_CTRL_ACK);
+	if (!desc) {
 		dev_err(tup->uport.dev, "Not able to get desc for Tx\n");
 		return -EIO;
 	}
 
-	tup->tx_dma_desc->callback = tegra_uart_tx_dma_complete;
-	tup->tx_dma_desc->callback_param = tup;
+	desc->callback = tegra_uart_tx_dma_complete;
+	desc->callback_param = tup;
 	tup->tx_in_progress = TEGRA_UART_TX_DMA;
 	tup->tx_bytes_requested = tup->tx_bytes;
-	tup->tx_cookie = dmaengine_submit(tup->tx_dma_desc);
+	tup->tx_cookie = dmaengine_submit(desc);
 	dma_async_issue_pending(tup->tx_dma_chan);
 	return 0;
 }
@@ -621,7 +619,6 @@ static void tegra_uart_stop_tx(struct uart_port *u)
 	dmaengine_tx_status(tup->tx_dma_chan, tup->tx_cookie, &state);
 	dmaengine_terminate_all(tup->tx_dma_chan);
 	count = tup->tx_bytes_requested - state.residue;
-	async_tx_ack(tup->tx_dma_desc);
 	uart_xmit_advance(&tup->uport, count);
 	tup->tx_in_progress = 0;
 }
@@ -710,13 +707,25 @@ static void tegra_uart_rx_buffer_push(struct tegra_uart_port *tup,
 	struct tty_port *port = &tup->uport.state->port;
 	unsigned int count;
 
-	async_tx_ack(tup->rx_dma_desc);
 	count = tup->rx_bytes_requested - residue;
 
 	/* If we are here, DMA is stopped */
 	tegra_uart_copy_rx_to_tty(tup, port, count);
 
 	do_handle_rx_pio(tup);
+}
+
+static void tegra_uart_config_rx_interrupts(struct tegra_uart_port *tup, bool enable)
+{
+	unsigned long ier = tup->ier_shadow;
+
+	if (enable)
+		ier |= (UART_IER_RLSI | UART_IER_RTOIE | TEGRA_UART_IER_EORD);
+	else
+		ier &= ~(UART_IER_RLSI | UART_IER_RTOIE | TEGRA_UART_IER_EORD);
+
+	tup->ier_shadow = ier;
+	tegra_uart_write(tup, ier, UART_IER);
 }
 
 static void tegra_uart_rx_dma_complete(void *args)
@@ -729,6 +738,13 @@ static void tegra_uart_rx_dma_complete(void *args)
 
 	uart_port_lock_irqsave(u, &flags);
 
+	/* Deactivate flow control to stop sender */
+	if (tup->rts_active)
+		set_rts(tup, false);
+
+	/* Disable RX interrupts. */
+	tegra_uart_config_rx_interrupts(tup, false);
+
 	status = dmaengine_tx_status(tup->rx_dma_chan, tup->rx_cookie, &state);
 
 	if (status == DMA_IN_PROGRESS) {
@@ -736,19 +752,18 @@ static void tegra_uart_rx_dma_complete(void *args)
 		goto done;
 	}
 
-	/* Deactivate flow control to stop sender */
-	if (tup->rts_active)
-		set_rts(tup, false);
-
 	tup->rx_dma_active = false;
 	tegra_uart_rx_buffer_push(tup, 0);
 	tegra_uart_start_rx_dma(tup);
 
+done:
 	/* Activate flow control to start transfer */
 	if (tup->rts_active)
 		set_rts(tup, true);
 
-done:
+	/* Enable RX interrupts. */
+	tegra_uart_config_rx_interrupts(tup, true);
+
 	uart_port_unlock_irqrestore(u, flags);
 }
 
@@ -775,32 +790,38 @@ static void tegra_uart_handle_rx_dma(struct tegra_uart_port *tup)
 	if (tup->rts_active)
 		set_rts(tup, false);
 
+	tegra_uart_config_rx_interrupts(tup, false);
 	tegra_uart_terminate_rx_dma(tup);
+	tegra_uart_start_rx_dma(tup);
 
 	if (tup->rts_active)
 		set_rts(tup, true);
+
+	tegra_uart_config_rx_interrupts(tup, true);
 }
 
 static int tegra_uart_start_rx_dma(struct tegra_uart_port *tup)
 {
+	struct dma_async_tx_descriptor *desc;
 	unsigned int count = TEGRA_UART_RX_DMA_BUFFER_SIZE;
 
 	if (tup->rx_dma_active)
 		return 0;
 
-	tup->rx_dma_desc = dmaengine_prep_slave_single(tup->rx_dma_chan,
-				tup->rx_dma_buf_phys, count, DMA_DEV_TO_MEM,
-				DMA_PREP_INTERRUPT);
-	if (!tup->rx_dma_desc) {
+	desc = dmaengine_prep_slave_single(tup->rx_dma_chan,
+					   tup->rx_dma_buf_phys, count,
+					   DMA_DEV_TO_MEM,
+					   DMA_PREP_INTERRUPT | DMA_CTRL_ACK);
+	if (!desc) {
 		dev_err(tup->uport.dev, "Not able to get desc for Rx\n");
 		return -EIO;
 	}
 
 	tup->rx_dma_active = true;
-	tup->rx_dma_desc->callback = tegra_uart_rx_dma_complete;
-	tup->rx_dma_desc->callback_param = tup;
+	desc->callback = tegra_uart_rx_dma_complete;
+	desc->callback_param = tup;
 	tup->rx_bytes_requested = count;
-	tup->rx_cookie = dmaengine_submit(tup->rx_dma_desc);
+	tup->rx_cookie = dmaengine_submit(desc);
 	dma_async_issue_pending(tup->rx_dma_chan);
 	return 0;
 }
@@ -831,27 +852,12 @@ static irqreturn_t tegra_uart_isr(int irq, void *data)
 	struct tegra_uart_port *tup = data;
 	struct uart_port *u = &tup->uport;
 	unsigned long iir;
-	unsigned long ier;
-	bool is_rx_start = false;
-	bool is_rx_int = false;
 	unsigned long flags;
 
 	uart_port_lock_irqsave(u, &flags);
 	while (1) {
 		iir = tegra_uart_read(tup, UART_IIR);
 		if (iir & UART_IIR_NO_INT) {
-			if (!tup->use_rx_pio && is_rx_int) {
-				tegra_uart_handle_rx_dma(tup);
-				if (tup->rx_in_progress) {
-					ier = tup->ier_shadow;
-					ier |= (UART_IER_RLSI | UART_IER_RTOIE |
-						TEGRA_UART_IER_EORD | UART_IER_RDI);
-					tup->ier_shadow = ier;
-					tegra_uart_write(tup, ier, UART_IER);
-				}
-			} else if (is_rx_start) {
-				tegra_uart_start_rx_dma(tup);
-			}
 			uart_port_unlock_irqrestore(u, flags);
 			return IRQ_HANDLED;
 		}
@@ -870,25 +876,12 @@ static irqreturn_t tegra_uart_isr(int irq, void *data)
 		case 4: /* End of data */
 		case 6: /* Rx timeout */
 			if (!tup->use_rx_pio) {
-				is_rx_int = tup->rx_in_progress;
-				/* Disable Rx interrupts */
-				ier = tup->ier_shadow;
-				ier &= ~(UART_IER_RDI | UART_IER_RLSI |
-					UART_IER_RTOIE | TEGRA_UART_IER_EORD);
-				tup->ier_shadow = ier;
-				tegra_uart_write(tup, ier, UART_IER);
+				tegra_uart_handle_rx_dma(tup);
 				break;
 			}
 			fallthrough;
 		case 2: /* Receive */
-			if (!tup->use_rx_pio) {
-				is_rx_start = tup->rx_in_progress;
-				tup->ier_shadow  &= ~UART_IER_RDI;
-				tegra_uart_write(tup, tup->ier_shadow,
-						 UART_IER);
-			} else {
-				do_handle_rx_pio(tup);
-			}
+			do_handle_rx_pio(tup);
 			break;
 
 		case 3: /* Receive error */
@@ -1103,8 +1096,12 @@ static int tegra_uart_hw_init(struct tegra_uart_port *tup)
 	 * If using DMA mode, enable EORD interrupt to notify about RX
 	 * completion.
 	 */
-	if (!tup->use_rx_pio)
+	if (!tup->use_rx_pio) {
+		tup->ier_shadow &= ~UART_IER_RDI;
 		tup->ier_shadow |= TEGRA_UART_IER_EORD;
+
+		tegra_uart_start_rx_dma(tup);
+	}
 
 	tegra_uart_write(tup, tup->ier_shadow, UART_IER);
 	return 0;

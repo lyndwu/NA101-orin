@@ -32,6 +32,7 @@
 # Usage: ./${SCRIPT_NAME}.sh [OPTIONS]
 set -e
 
+# shellcheck disable=SC2046
 SCRIPT_DIR="$(dirname $(readlink -f "${0}"))"
 SCRIPT_NAME="$(basename "${0}")"
 ENABLE_RT=0
@@ -166,6 +167,7 @@ function build_oot_modules
 
 	echo "Building NVIDIA OOT modules sources in ${KERNEL_OUT_DIR}"
 	echo "Using KERNEL_HEADERS from directory : ${KERNEL_HEADERS}"
+	# shellcheck disable=SC2154
 	make -C "${KERNEL_OUT_DIR}" kernel_name="${kernel_name}" system_type=l4t modules
 
 	echo "Building NVIDIA DTBs"

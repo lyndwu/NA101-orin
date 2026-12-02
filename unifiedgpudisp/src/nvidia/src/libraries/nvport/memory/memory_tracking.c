@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2015-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2015-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: MIT
  *
  * Permission is hereby granted, free of charge, to any person obtaining a
@@ -205,7 +205,11 @@ _portMemExTrackingSetOrGetAllocUsableSize
 )
 {
 #if PORT_MEM_HEADER_HAS_BLOCK_SIZE
+#if PORT_MEM_HEADER_USE_COMPACT_LIMIT_FIELDS
+    PORT_MEM_SUB_HEADER_PTR(pMem)->blockSize = (NvU32)*pSize;
+#else
     PORT_MEM_SUB_HEADER_PTR(pMem)->blockSize = *pSize;
+#endif
 #else
     *pSize = _portMemExTrackingGetAllocUsableSizeWrapper(pMem);
 #endif
@@ -1236,6 +1240,13 @@ _portMemAllocatorAlloc
             {
                 return NULL;
             }
+        }
+#endif
+#if PORT_MEM_HEADER_USE_COMPACT_LIMIT_FIELDS
+        // Compact headers cannot track sizes larger than NvU32.
+        if (length > NV_U32_MAX)
+        {
+            return NULL;
         }
 #endif
         if (!portSafeAddLength(length, PORT_MEM_STAGING_SIZE, &paddedLength))
